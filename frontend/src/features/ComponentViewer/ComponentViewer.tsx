@@ -163,7 +163,7 @@ export default function ComponentViewer({ testItems, className, namespace }: Com
             {/* <div className="mt-4">
                 <button
                     onClick={handleCopyTableToMarkdown}
-                    className="px-4 py-2 bg-blue-500 text-white rounded-sm hover:bg-blue-600 transition-colors"
+                    className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
                 >
                     {copyButtonText}
                 </button>
@@ -180,7 +180,7 @@ export default function ComponentViewer({ testItems, className, namespace }: Com
                         <button
                             onClick={prevTest}
                             disabled={currentTestIndex === 0}
-                            className="px-3 py-2 text-gray-800 rounded-sm hover:text-sky-600 disabled:text-gray-300 disabled:cursor-not-allowed transition-colors"
+                            className="px-3 py-2 text-gray-800 rounded hover:text-sky-600 disabled:text-gray-300 disabled:cursor-not-allowed transition-colors"
                         >
                             <CaretLeft className="inline mr-1" />
                         </button>
@@ -190,7 +190,7 @@ export default function ComponentViewer({ testItems, className, namespace }: Com
                         <button
                             onClick={nextTest}
                             disabled={currentTestIndex === testKeys.length - 1}
-                            className="px-3 py-2 text-gray-800 rounded-sm hover:text-sky-600 disabled:text-gray-300 disabled:cursor-not-allowed transition-colors"
+                            className="px-3 py-2 text-gray-800 rounded hover:text-sky-600 disabled:text-gray-300 disabled:cursor-not-allowed transition-colors"
                         >
                             <CaretRight className="inline ml-1" />
                         </button>
@@ -229,7 +229,7 @@ export default function ComponentViewer({ testItems, className, namespace }: Com
                     {/* Comment Section */}
                     <div className="mb-6">
                         <textarea
-                            className="w-full h-24 resize-none border border-gray-300 rounded-sm p-3 align-top"
+                            className="w-full h-24 resize-none border border-gray-300 rounded p-3 align-top"
                             value={currentTest.comment || ''}
                             onChange={(e) => handleCommentChange(e, currentTestKey, e.target.value)}
                             placeholder="Enter your test comments here..."
@@ -240,14 +240,14 @@ export default function ComponentViewer({ testItems, className, namespace }: Com
                     {currentTest.command && (
                         <div className="mb-4">
                             <div className="flex items-center space-x-2">
-                                <code className="flex-1 bg-gray-100 border border-gray-300 rounded-sm p-3 text-sm font-mono overflow-x-auto max-w-fit">
+                                <code className="flex-1 bg-gray-100 border border-gray-300 rounded p-3 text-sm font-mono overflow-x-auto max-w-fit">
                                     {currentTest.command}
                                 </code>
                                 <button
                                     onClick={() =>
                                         handleCopyCommand(currentTestKey, currentTest.command!)
                                     }
-                                    className="px-3 py-2 bg-gray-500 text-white text-sm rounded-sm hover:bg-gray-600 transition-colors whitespace-nowrap"
+                                    className="px-3 py-2 bg-gray-500 text-white text-sm rounded hover:bg-gray-600 transition-colors whitespace-nowrap"
                                 >
                                     {commandCopyStates[currentTestKey] || 'Copy'}
                                 </button>

@@ -12,28 +12,11 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 } */
-@layer theme, base, finch, components, utilities;
-@import '@blueskyproject/finch/style.css' layer(finch);
-@import 'tailwindcss';
-@config '../../tailwind.config.js';
-
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 @layer base {
   :root {
     --radius: 0.5rem
-  }
-}
-
-@layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentColor);
-  }
-
-  button:not(:disabled),
-  [role='button']:not(:disabled) {
-    cursor: pointer;
   }
 }

@@ -135,7 +135,7 @@ export default function InputSlider({
                     value={value}
                     step={step}
                     onChange={handleDrag}
-                    className={`${showFill ? 'appearance-auto' : 'appearance-none'} w-full absolute z-10 appearance-nonee hover:cursor-pointer bg-slate-400/50 h-2 rounded-lg focus:outline-hidden`}
+                    className={`${showFill ? 'appearance-auto' : 'appearance-none'} w-full absolute z-10 appearance-nonee hover:cursor-pointer bg-slate-400/50 h-2 rounded-lg focus:outline-none`}
                 />
                 {/** Thumb Input Number */}
                 <div

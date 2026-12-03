@@ -1,32 +1,10 @@
 
-# SMI Finch Vibes
+# Finch source reference
 
-This frontend is a private application consuming `@blueskyproject/finch@0.1.13`
-from npm, with React and React DOM 18.3.1. Its own package version is not the
-installed Finch version.
-
-```bash
-npm ci
-npm run dev
-npm run build:app
-```
-
-The app uses the published Finch configuration provider, layout, Tiled finder,
-heatmap and plotting components. The local Plot Maker remains an SMI customization:
-it retains the `VITE_XAS_SCATTER_X` / `VITE_XAS_SCATTER_Y` defaults, server ordering
-and `smi/migration` paths, but uses Finch's new `TiledAPI` client. Existing `VITE_*`
-service configuration is still passed to Finch.
-
-Finch's stylesheet is loaded in a separate CSS layer so the application's Tailwind 4
-utilities can override it. The older copied components and their Tiled 0.0.30
-dependency remain for compatibility and tests; the app's Finch dependency uses
-Tiled viewer 0.0.34. They are not a second published Finch package.
-
-To update Finch in future, update the npm dependency and lockfile, rather than
-changing this application's version or copying upstream source files. Keep React
-18 until compatibility with React 19 has been confirmed.
-
-## Original Finch library usage reference
+This directory is the private SMI workspace. Start with the
+[SMI README](../README.md), [source pins](../UPSTREAM.md), and
+[local contributor guide](CONTRIBUTING.md). The reference below describes the
+upstream npm package; this workspace builds the SMI app with `npm run build:app`.
 
   ![finch_icon](https://github.com/user-attachments/assets/bf17cfe1-5df5-4fcd-8c4d-3a99982ce2fe)  
   
@@ -39,12 +17,11 @@ To view components in your browser and see documentation check out our growing [
 
 > **New project?** Scaffold a Vite + React 18 + TypeScript app first:
 > ```bash
-> npm create vite@8 my-app -- --template react-ts
+> npm create vite@5 my-app -- --template react-ts
 > cd my-app
-> npm install react@^18 react-dom@^18
-> npm install -D @types/react@^18 @types/react-dom@^18
+> npm install
 > ```
-> The Vite template defaults to React 19; these commands switch it to React 18. Then follow the steps below.
+> This creates a project pinned to React 18. Then follow the steps below.
 
 Once you have your own React app setup, install finch in the root project directory with:
 ```
@@ -53,7 +30,7 @@ npm install @blueskyproject/finch
 
 You will also need the following peer dependencies if not already installed:
 ```
-npm install react@^18 react-dom@^18 react-router@^7 @tanstack/react-query
+npm install react@^18 react-dom@^18 react-router^7 @tanstack/react-query
 ```
 
 Note Finch only supports React V16-18.
@@ -114,7 +91,7 @@ Prefer to use env variables?
 ```javascript
         <FinchConfigProvider config={{
           tiledApiUrl: import.meta.env.VITE_TILED_API_URL,
-          tiledApiKey: import.meta.env.VITE_API_TILED_API_KEY,
+          tiledApiKey: import.meta.env.VITE_TILED_API_KEY,
           ophydApiUrl: import.meta.env.VITE_OPHYD_API_URL,
           qServerApiUrl: import.meta.env.VITE_QSERVER_API_URL,
           qServerApiKey: import.meta.env.VITE_QSERVER_API_KEY,
@@ -128,7 +105,7 @@ VITE_OPHYD_API_URL=http://localhost:8001/api/v1
 VITE_QSERVER_API_URL=http://localhost:60610/api
 
 VITE_QSERVER_API_KEY=test
-VITE_API_TILED_API_KEY=a-really-long-key
+VITE_TILED_API_KEY=a-really-long-key
 ```
 
 ## App.tsx — Using HubAppLayout with Pages
@@ -136,7 +113,6 @@ VITE_API_TILED_API_KEY=a-really-long-key
 `HubAppLayout` provides a full app shell with a sidebar, header, and routed content area. Define your pages as components and pass them as a `routes` array.
 
 Icons are optional but recommended for the sidebar. [Phosphor Icons](https://phosphoricons.com/) are recommended for consistency with other Finch components.
-`TiledFinder` is also available as an alias for `TiledLookup`, using this fork's existing Tiled viewer and props.
 ```
 npm install @phosphor-icons/react
 ```
@@ -213,12 +189,72 @@ export default App;
 ```
 
 Each route entry supports:
-- `path` — the URL path (e.g. `"/controls"`)
+- `path` — the URL path, static only (e.g. `"/controls"`). The leading slash is optional
 - `label` — text shown in the sidebar navigation
-- `element` — the React component to render for that route
+- `element` — the React component to render for that route (omit when `tabs` is set)
+- `tabs` — optional tabs shown in a strip above the page, each with its own URL (omit `element` when set)
 - `icon` — optional React element shown next to the label in the sidebar
 - `isBackgroundTransparent` — when `true`, renders the page with a transparent background and white text as a default (good for separate components on the same page)
 - `classNameContainer` — additional CSS classes for the page container
+- `showPageTitle` — whether this route's label appears in the header (defaults to `true`)
+
+Route paths must be static. The sidebar links to each `path` directly, so a dynamic segment such as `/runs/:uid` would render a link to that literal text.
+
+The header shows the active route's label after the app title, on every route. Pass `showPageTitle` to the layout to turn that off everywhere, and set `showPageTitle` on a route to override the layout either way. That is how you hide the label on a landing page whose app title already names it.
+
+### Page tabs
+
+A route can declare `tabs` instead of `element`. Finch draws a tab strip above the page and gives each tab its own URL beneath the route path, so tabs are deep-linkable and survive a refresh. Visiting the bare route path redirects to the first tab.
+
+```tsx
+const routes: RouteItem[] = [
+  {
+    path: '/explorer',
+    label: 'Explorer',
+    icon: <ChartLineIcon size={32} />,
+    tabs: [
+      { path: 'live', label: 'Live', element: <LiveTab /> },        // -> /explorer/live
+      { path: 'replay', label: 'Replay', element: <ReplayTab /> },  // -> /explorer/replay
+    ],
+  },
+];
+```
+
+Each tab takes `path`, `label`, and `element`, plus optional `isBackgroundTransparent` and `classNameContainer`. Both fall back to the parent route's values, and `classNameContainer` is merged on top of the route's rather than replacing it.
+
+A leading slash on a tab `path` is optional and ignored, so `'live'` and `'/live'` both land on `/explorer/live`. Trailing slashes are ignored too, repeated slashes collapse, and the route's own `path` works the same way. Case is ignored when matching, so someone who types `/Explorer/Live` lands on that same page.
+
+The root route can declare tabs, and they sit under a reserved `-` segment:
+
+```tsx
+const routes: RouteItem[] = [
+  {
+    path: '/',
+    label: 'Home',
+    tabs: [
+      { path: 'live', label: 'Live', element: <LiveTab /> },        // -> /-/live
+      { path: 'replay', label: 'Replay', element: <ReplayTab /> },  // -> /-/replay
+    ],
+  },
+];
+```
+
+Visiting `/` redirects to `/-/live`. The `-` keeps the root's tabs out of the top level, where `/live` would shadow a real `/live` route and leave the sidebar with no entry highlighted. It also keeps the tab catch-all scoped, so an unknown `/-/…` URL falls back to the first tab while the rest of your URLs are untouched. Leave `-` to the root's tabs.
+
+Finch rejects a couple of configurations with an error rather than failing quietly.
+
+A tab `path` cannot be empty or a bare `/`. Every tab needs its own segment beneath the route, so give it something like `path: 'overview'`.
+
+No two pages can land on the same URL. Routes and tabs share one URL space, so a route at `/explorer/live` collides with the Live tab of `/explorer` exactly as two `live` tabs collide with each other. Because slashes are trimmed and case is ignored, `'live'`, `'/live'` and `'Live'` all mean `/explorer/live`, so this is an error:
+
+```tsx
+tabs: [
+  { path: 'live', label: 'Live', element: <LiveTab /> },
+  { path: '/live', label: 'Replay', element: <ReplayTab /> },  // error: same URL as Live
+];
+```
+
+Without the check the Replay tab would be dead weight: both tabs would link to `/explorer/live`, both would draw as active, and only `<LiveTab />` would ever render.
 
 
 ## Alternative Installation - Clone This Repo

@@ -1,0 +1,30 @@
+[workspace]
+name = "smi-browser-finch"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.11.*"
+numpy = ">=1.26,<3"
+pandas = ">=2,<3"
+xarray = ">=2025.6,<2027"
+scipy = ">=1.11"
+scikit-image = ">=0.26,<0.27"
+matplotlib-base = ">=3.9,<4"
+pyfai-base = ">=2024.9"
+h5py = "*"
+dask-core = "*"
+zarr = "*"
+tqdm = "*"
+httpx = "*"
+fastapi = "*"
+uvicorn = "*"
+pytest = "*"
+
+[pypi-dependencies]
+tiled = { version = "==0.2.18", extras = ["client"] }
+bluesky-tiled-plugins = "==2.0.11"
+
+[tasks]
+serve = "python launch.py"
+test = { cmd = "python -m pytest -q tests", env = { PYTHONPATH = "../../smi-browser:../../smi-tiled/src", PYTHONNOUSERSITE = "1", PYTHONDONTWRITEBYTECODE = "1" } }

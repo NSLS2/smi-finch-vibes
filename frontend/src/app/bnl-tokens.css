@@ -1,0 +1,21 @@
+/* BNL design tokens from the official bnl.gov 2021 template. */
+:root {
+    --bnl-primary: #105c78;
+    --bnl-primary-band: #1a5b7d;
+    --bnl-primary-button: #25728d;
+    --bnl-lime: #b2d33b;
+    --bnl-green-text: #769e2d;
+    --bnl-gray: #858889;
+    --bnl-cyan: #00addc;
+    --bnl-text: #494b4d;
+    --bnl-heading: #333333;
+    --bnl-text-inverse: #eaeaea;
+    --bnl-surface: #ffffff;
+    --bnl-surface-tint: #f2f5f7;
+    --bnl-border: #c0c0c0;
+    --bnl-shadow: 0 2px 3px rgba(0, 0, 0, 0.06);
+    --bnl-font-sans: Roboto, Arial, Helvetica, sans-serif;
+    --bnl-font-ui: Arial, Helvetica, 'Liberation Sans', FreeSans, sans-serif;
+    --bnl-radius: 0;
+    --bnl-transition: color 0.5s, background 0.5s;
+}

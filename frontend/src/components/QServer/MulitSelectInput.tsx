@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { tailwindIcons } from '../../assets/icons';
 import { Tooltip } from 'react-tooltip';
 import { AllowedDevices } from './types/types';
+import { cn } from '@/lib/utils';
 
 type MultiSelectInputProps = {
     label: string;
@@ -12,6 +13,7 @@ type MultiSelectInputProps = {
     allowedDevices: AllowedDevices;
     description: string | undefined;
     required: boolean;
+    className?: string;
 };
 export default function MultiSelectInput({
     label = '',
@@ -22,6 +24,7 @@ export default function MultiSelectInput({
     allowedDevices,
     description = '',
     required = false,
+    className = '',
 }: MultiSelectInputProps) {
     const [inputValue, setInputValue] = useState('');
     const [availableItems, setAvailableItems] = useState(Object.keys(allowedDevices));
@@ -82,7 +85,10 @@ export default function MultiSelectInput({
     return (
         <div
             ref={containerRef}
-            className="relative w-full max-w-96 border-2 border-slate-300 rounded-lg mt-2 h-fit"
+            className={cn(
+                'relative w-full max-w-96 border-2 border-slate-300 rounded-lg mt-2 h-fit',
+                className,
+            )}
         >
             <p
                 id={label + 'ParamInputTooltip'}
@@ -96,11 +102,11 @@ export default function MultiSelectInput({
                 style={{ maxWidth: '500px', height: 'fit-content' }}
                 delayShow={400}
             />
-            <div className="flex flex-wrap justify-around rounded-sm p-2">
+            <div className="flex flex-wrap justify-around rounded-b-lg bg-white p-2">
                 {selectedItems.map((item) => (
                     <div
                         key={item}
-                        className="flex items-center bg-[#DCEAF1] text-sky-900 pl-2 pr-1 py-1 m-1 rounded-sm"
+                        className="flex items-center bg-[#DCEAF1] text-sky-900 pl-2 pr-1 py-1 m-1 rounded"
                     >
                         <span>{item}</span>
                         <button
@@ -117,11 +123,11 @@ export default function MultiSelectInput({
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
                     onFocus={() => setDropdownVisible(true)}
-                    className={`flex-1 border-none focus:outline-hidden min-w-36 pl-2 ${isWiggling ? 'animate-wiggle' : ''}`}
+                    className={`flex-1 border-none bg-transparent focus:outline-none min-w-36 min-h-12 pl-2 ${isWiggling ? 'animate-wiggle' : ''}`}
                 />
             </div>
             {dropdownVisible && (
-                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded-sm mt-1 max-h-40 overflow-auto">
+                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded mt-1 max-h-40 overflow-auto">
                     {availableItems
                         .filter((item) => item.toLowerCase().includes(inputValue.toLowerCase()))
                         .map((item) => (
