@@ -13,5 +13,5 @@ fetch-examples = { cmd = "python copy_example_data.py" }
 
 [dependencies]
 python = "3.12.*"
-tiled-server = "==0.2.20"
-tiled-client = "==0.2.20"
+tiled-server = ">=0.2.23"
+tiled-client = ">=0.2.23"

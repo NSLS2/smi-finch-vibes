@@ -55,7 +55,8 @@ so choose the explicitly simulated stories for backend-free exploration.
 
 ## Optional local Tiled examples
 
-The Pixi environment supports Linux x86-64 and aarch64 and pins Tiled 0.2.20.
+The example Pixi environment supports Linux x86-64 and aarch64. The manifests
+allow Tiled 0.2.23 and newer; the lockfiles select the tested versions.
 Set `TILED_SINGLE_USER_API_KEY` in your environment using your normal credential
 handling before starting the local server or copying examples; both use the same
 value. From the repository root:
