@@ -18,7 +18,11 @@ run `pixi run local-browser` from the repository root. This builds the browser
 and launches it on loopback using its own locked Pixi environment. See the
 [workstation guide](browser/README.md#launch) for prerequisites and options.
 
-The same launcher includes [Workspace → Acquire](browser/README.md#acquire)
+For an analysis-only session use `pixi run local-analysis`. Its backend serves
+no beamline control or Tiled publishing operations. It supports browser downloads
+and proposal exports under the launching user's filesystem permissions.
+
+The `local-browser` launcher includes [Workspace → Acquire](browser/README.md#acquire)
 for building QueueServer items, monitoring the on-axis camera and working with
 shared samples. It does not start the legacy `smi-acquire` Panel service.
 

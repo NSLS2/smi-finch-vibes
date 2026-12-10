@@ -42,6 +42,32 @@ def finish(call):
     pytest.fail("fixture job did not finish")
 
 
+def test_analysis_has_no_beamline_operations(monkeypatch):
+    import socket
+
+    monkeypatch.setenv('QSERVER_HTTP_SERVER_API_KEY', 'fixture')
+    monkeypatch.setenv('TILED_BLUESKY_WRITING_API_KEY_SMI', 'fixture')
+    monkeypatch.setenv('FINCH_ACQUIRE_OPTIONS', '{"queue_controls": true}')
+    attempts = []
+
+    def forbid_network(sock, address):
+        attempts.append(address)
+        raise AssertionError('Analysis attempted an outbound connection')
+
+    monkeypatch.setattr(socket.socket, 'connect', forbid_network)
+    app, _ = fixture_app(monkeypatch, 'offline')
+    with TestClient(app) as client:
+        client.headers['Authorization'] = 'Bearer offline'
+        assert client.post('/api/unlock', json={}).is_success
+        for action in ('tiled-export-preview', 'tiled-export', 'qserver-getStatus', 'qserver-startQueue'):
+            assert client.post('/api/' + action, json={'confirm': True}).status_code == 404
+        assert client.get('/api/acquire/state').status_code == 404
+        assert client.post('/api/acquire/state', json={}).status_code in (404, 405)
+        for asset in ('qserver', 'qserver.js', 'qserver.css'):
+            assert client.get('/' + asset).status_code == 404
+    assert not attempts
+
+
 def test_find_compare_explore_and_roi(workstation):
     client, call, ws = workstation
     assert client.get("/browser").is_success

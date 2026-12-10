@@ -121,7 +121,7 @@ def synthetic_result(uid, *, geometry="transmission", **params):
     return result
 
 
-def fixture_app(patch, password):
+def fixture_app(patch, password, factory=application):
     ws = Workstation()
     class Derived(dict):
         structure_family = 'container'
@@ -180,4 +180,4 @@ def fixture_app(patch, password):
     patch.setattr(
         sci, "reduce_smi_gi", lambda **kw: synthetic_result(geometry="grazing", **kw)
     )
-    return application(password, ws), ws
+    return factory(password, ws), ws

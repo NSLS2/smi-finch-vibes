@@ -1,11 +1,10 @@
 """Single-user loopback API. All scientific state and Tiled credentials stay in Python."""
 
 import hmac
-import json
 import os
 import threading
 from collections import OrderedDict
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import contextmanager
 from time import monotonic
 from concurrent.futures import CancelledError
 from pathlib import Path
@@ -13,11 +12,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zipfile import ZipFile
 
-from fastapi import FastAPI, Body, Depends, Header, HTTPException, Request
-from starlette.responses import Response
-from acquire.service import Acquisition, acquire_error
-import httpx
-import qserver
+from fastapi import FastAPI, Body, Depends, Header, HTTPException
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -153,8 +148,6 @@ class Workstation:
             "matches",
         ):
             return self.catalog_action(action, data)
-        if action in ("tiled-export", "tiled-export-preview"):
-            return self.tiled_export(action, data)
         if action in ("reduce", "export", "collection-export", "export-preview"):
             return self.batch_action(action, data)
         if action == "job":
@@ -242,7 +235,13 @@ class Workstation:
                 ),
                 gridded=comp.gridded,
             )
-        return self.run_action(action, data)
+        if action in (
+            'published-revisions', 'published-products', 'products', 'frame-curves',
+            'analysis-axes', 'analyze', 'calibrate', 'metadata', 'live', 'baseline',
+            'scalars', 'dynamic-mask', 'mask', 'mask-edit', 'profile', 'frame', 'roi', 'save-rois',
+        ):
+            return self.run_action(action, data)
+        raise HTTPException(404, 'Unknown analysis action')
 
     def compare_runs(self, action, data):
         uids = selected_uids(data)
@@ -512,41 +511,6 @@ class Workstation:
         if self.job["state"] == "running":
             raise ValueError("Wait for the active job before exporting")
         return self.export_files(action, data, uids, destination)
-
-    def tiled_export(self, action, data):
-        from smi_tiled.integrator import CombinedReductionResult
-        from smi_tiled.upload import UploadSession
-
-        uids = selected_uids(data)
-        unavailable = [uid for uid in uids if uid not in self.results or
-                       not isinstance(self.results[uid][0], CombinedReductionResult)]
-        has_writer = bool(os.environ.get('TILED_BLUESKY_WRITING_API_KEY_SMI'))
-        if action == 'tiled-export-preview':
-            return dict(has_writer=has_writer, unavailable=unavailable)
-        if unavailable or not has_writer or data.get('confirm') is not True:
-            raise ValueError('Confirm export on the writing workstation after processing the selected transmission scans')
-        selected = [(uid, *self.results[uid]) for uid in uids]
-        session = UploadSession(reader=self.cat().parent.parent)
-
-        def publish(progress):
-            written, failures = {}, {}
-            try:
-                for uid, result, params in selected:
-                    if self.cancel.is_set():
-                        break
-                    progress('Publishing ' + uid, len(written) + len(failures), len(selected))
-                    try:
-                        publication = session.upload(result, overwrite='always', extra_params=params)
-                        written[uid] = publication.catalog_url
-                    except Exception as exc:
-                        failures[uid] = public_error(exc)
-                    if self.cancel.wait(0.1):
-                        break
-            finally:
-                session.close()
-            return dict(published=written, failures=failures, remaining=[u for u in uids if u not in written and u not in failures])
-
-        return self.start('Tiled export', publish)
 
     def export_files(self, action, data, uids, destination):
         folder = TemporaryDirectory(prefix="smi-browser-export-")
@@ -839,20 +803,12 @@ def public_error(exc):
 
 
 def application(password, ws=None):
-    ws = ws or Workstation()
-    @asynccontextmanager
-    async def lifespan(app):
-        with httpx.Client(timeout=httpx.Timeout(5, connect=2), follow_redirects=False,
-                          limits=httpx.Limits(max_connections=8)) as client:
-            app.state.queue_client = client
-            try:
-                yield
-            finally:
-                if app.state.acquisition is not None:
-                    app.state.acquisition.cleanup.close()
+    """Analysis-only entry point, independent of the launcher's credentials."""
+    return create_app(password, ws or Workstation(), assets_dir=ROOT / 'dist-analysis')
 
+
+def create_app(password, ws, *, assets_dir, beamline_routes=None, lifespan=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    app.state.acquisition = None
 
     def authorize(authorization: str = Header(default="")):
         if not hmac.compare_digest(
@@ -862,39 +818,11 @@ def application(password, ws=None):
                 403, "Reopen the workstation and enter its local password"
             )
 
-    @app.api_route('/api/acquire/{resource}', methods=['GET', 'POST'], dependencies=[Depends(authorize)])
-    async def acquisition(resource: str, request: Request):
-        if app.state.acquisition is None:
-            key = os.environ.get('QSERVER_HTTP_SERVER_API_KEY')
-            if not key:
-                raise HTTPException(503, 'Launch local-browser with QSERVER_HTTP_SERVER_API_KEY set.')
-            try:
-                app.state.acquisition = Acquisition.live(os.environ.get('QSERVER_HTTP_SERVER_URI', qserver.SMI_QUEUE),
-                    key, json.loads(os.environ.get('FINCH_ACQUIRE_OPTIONS', '{}')))
-            except ValueError as exc:
-                raise HTTPException(503, str(exc)) from None
-        service = app.state.acquisition
-        try:
-            if request.method == 'GET':
-                result = await service.get(resource, request.query_params)
-            else:
-                body = await request.json()
-                if not isinstance(body, dict):
-                    raise ValueError('Expected an Acquire request object.')
-                result = await service.post(resource, body)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise acquire_error(exc) from None
-        if isinstance(result, Response):
-            return result
-        return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+    if beamline_routes is not None:
+        app.include_router(beamline_routes, dependencies=[Depends(authorize)])
 
     @app.post("/api/{action}", dependencies=[Depends(authorize)])
     def api(action: str, data: dict = Body(...)):
-        if action.startswith('qserver-'):
-            value = qserver.forward(app.state.queue_client, action.removeprefix('qserver-'), data)
-            return JSONResponse(value, headers={'Cache-Control': 'no-store'})
         try:
             with ws.lock:
                 value = ws.dispatch(action, data)
@@ -903,6 +831,8 @@ def application(password, ws=None):
                 return JSONResponse(
                     sci.plain(value), headers={"Cache-Control": "no-store"}
                 )
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(400, public_error(exc)) from None
 
@@ -910,10 +840,12 @@ def application(password, ws=None):
     def assets(page: str):
         if page in ("", "browser", "browser/"):
             return HTMLResponse((ROOT / "index.html").read_text())
-        if page == 'qserver':
+        if beamline_routes is not None and page == 'qserver':
             return HTMLResponse((ROOT / 'qserver.html').read_text())
-        if page in ("workspace.js", "plotly.min.js", "qserver.js", "qserver.css", "finch.css"):
-            return FileResponse(ROOT / "dist" / page)
+        if page == 'workspace.js':
+            return FileResponse(assets_dir / page, headers={'Cache-Control': 'no-store'})
+        if page in ('plotly.min.js', 'finch.css') or (beamline_routes is not None and page in ('qserver.js', 'qserver.css')):
+            return FileResponse(assets_dir / page)
         if page == "workspace.css":
             return FileResponse(ROOT / page)
         raise HTTPException(404)
@@ -921,13 +853,17 @@ def application(password, ws=None):
     return app
 
 
-if __name__ == "__main__":
+def serve(factory):
     import sys
     import uvicorn
 
     uvicorn.run(
-        application(os.environ.pop("SMI_LOCAL_PASSWORD")),
+        factory(os.environ.pop("SMI_LOCAL_PASSWORD")),
         host="127.0.0.1",
         port=int(sys.argv[1]),
         access_log=False,
     )
+
+
+if __name__ == '__main__':
+    serve(application)

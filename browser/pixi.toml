@@ -37,4 +37,5 @@ smi-plans = { url = "https://github.com/EliotGann/smi-plans/archive/da055f8f4040
 
 [tasks]
 serve = "python launch.py"
+serve-analysis = "python launch_analysis.py"
 test = { cmd = "python -m pytest -q tests acquire/tests", env = { PYTHONPATH = "../../smi-browser:../../smi-tiled/src", PYTHONNOUSERSITE = "1", PYTHONDONTWRITEBYTECODE = "1" } }

@@ -9,7 +9,7 @@ from smi_plans import SampleStore
 
 from acquire import worker_bookmarks
 from acquire.service import Acquisition
-from server import application
+from beamline_server import application
 
 
 def test_worker_bookmark_capture_uses_worker_readbacks(monkeypatch):

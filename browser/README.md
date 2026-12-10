@@ -8,6 +8,20 @@ Panel server, embedded classic view, Bokeh document or external plot CDN.
 
 ## Launch
 
+From the repository root, choose the entry point:
+
+- `pixi run local-analysis`: catalog, logbook, reductions, published-result reads,
+  ZIP downloads, and confirmed proposal-directory exports. This builds a separate
+  analysis frontend and serves no acquisition, QueueServer, or Tiled publishing
+  operations, even when beamline credentials are present. For proposal exports,
+  run it as your personal OS account on a host with the proposal mount.
+- `pixi run local-browser`: the beamline workstation, including the same analysis
+  views plus Acquire, QueueServer, and Tiled publishing. This keeps the existing
+  launch command and hardware options.
+
+Both are currently single-user Linux launchers and use the sibling source trees
+described below. The split does not yet provide standalone cross-platform installs.
+
 ```sh
 cd ~/git/smi/smi-finch-vibes
 pixi run local-browser

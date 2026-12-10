@@ -1380,7 +1380,7 @@ export function Process({
       >
         Clear processed history
       </button>
-      <p>To publish a completed reduction, open Export.</p>
+      <p>To export a completed reduction, open Export.</p>
       <label>
         Result frame (blank = merged){' '}
         <input type="number" min="0" value={frame} onChange={(e) => setFrame(e.target.value)} />

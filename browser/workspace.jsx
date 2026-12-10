@@ -18,9 +18,10 @@ import {
 import { createRoot } from 'react-dom/client';
 import FinchHeader from 'finch-header';
 import { DerivedLogbook } from './logbook';
-import Acquire from './acquire/app';
 import { CatalogActivity, ErrorText, request, Select, Table, Tree, useData, useLive } from './ui';
-import { Baselines, Collection, Explore, TiledExport, Published, Primary, Process } from './analysis';
+import { Baselines, Collection, Explore, Export, TiledExport, Published, Primary, Process } from './analysis';
+
+const Acquire = BEAMLINE_BUILD ? require('./acquire/app').default : null;
 
 const pages = [
   ['Tiled catalog', Database],
@@ -34,8 +35,7 @@ const pages = [
   ['Published reductions', ChartLine],
   ['Collection', Layers],
   ['Export', Download],
-  ['QueueServer', ListVideo],
-  ['Acquire', Aperture],
+  ...(BEAMLINE_BUILD ? [['QueueServer', ListVideo], ['Acquire', Aperture]] : []),
 ];
 
 function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPage, flyout }) {
@@ -780,9 +780,9 @@ function Workspace({ lock }) {
               )}
             </p>
           )}
-          {page === 'Acquire' ? <Acquire /> : page === 'Derived logbook' ? (
+          {BEAMLINE_BUILD && page === 'Acquire' ? <Acquire /> : page === 'Derived logbook' ? (
             <DerivedLogbook key={sessionRev} revision={revision} />
-          ) : page === 'QueueServer' ? (
+          ) : BEAMLINE_BUILD && page === 'QueueServer' ? (
             <iframe title="Live Finch QueueServer controls" src="/qserver" className="qserver-frame" />
           ) : catalogPage ? null : page === 'Collection' ? (
             <Collection items={items} setItems={setItems} rev={revision} notify={notify} />
@@ -862,7 +862,10 @@ function Workspace({ lock }) {
                 />
               )}
               {page === 'Export' && (
-                <TiledExport uids={uids} start={start} rev={revision} busy={job?.state === 'running'} />
+                <>
+                  {BEAMLINE_BUILD && <TiledExport uids={uids} start={start} rev={revision} busy={job?.state === 'running'} />}
+                  <Export uids={uids} stream={stream} notify={notify} />
+                </>
               )}
               {page === 'Published reductions' && (
                 <Published key={uid} uid={uid} revisions={publications} signedIn={Boolean(session.result?.user)} />
