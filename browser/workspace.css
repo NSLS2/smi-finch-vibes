@@ -568,3 +568,62 @@ pre {
     top: 12rem;
   }
 }
+#root:has(.qserver-frame) {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.workspace:has(.qserver-frame) {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.workspace:has(.qserver-frame) .workspace-sidebar { height: 100%; grid-row: 1; }
+main:has(> .qserver-frame) {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.qserver-frame {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+}
+.derived-logbook { overflow-x: auto; }
+.derived-logbook pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.logbook-scroll { max-height: 65vh; overflow: auto; }
+.logbook-scroll th { position: sticky; top: 0; background: #f2f5f7; }
+.logbook-scroll td, .logbook-scroll th { padding: .18rem .4rem; white-space: nowrap; }
+.logbook-scroll td { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; }
+.logbook-scroll td button { padding: .1rem .35rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.acquisition .camera { max-width: 100%; max-height: 60vh; object-fit: contain; }
+.acquisition .status { padding: .5rem; background: #f2f5f7; }
+.acquisition fieldset { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: .6rem; }
+.acquisition label { display: grid; gap: .2rem; }
+.acquisition textarea { min-height: 3rem; }
+.acquisition pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
+.acquisition output, .acquisition small { display: block; }
+.acquisition .bookmark-layout { display: flex; flex-wrap: wrap; gap: 1rem; }
+.microscope-strip { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; padding: .4rem; background: #f2f5f7; }
+.queue-badge { border-left: .55rem solid #858889; padding-left: .4rem; }
+.queue-badge.ready { border-color: #318344; }
+.queue-badge.running { border-color: #2574b3; }
+.queue-badge.off { border-color: #b83c2e; }
+.shutter-icon { width: 2rem; height: 1rem; vertical-align: middle; margin-right: .25rem; }
+.microscope-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem); gap: .5rem; align-items: start; }
+.microscope-layout aside { width: auto; max-height: 60vh; overflow: auto; box-sizing: border-box; }
+.microscope-layout aside label { display: flex; gap: .4rem; }
+.scope-frame { display: inline-block; position: relative; max-width: 100%; }
+.scope-frame img { display: block; cursor: crosshair; }
+.scope-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.scope-frame .beam-mark, .scope-frame .move-mark, .scope-frame .scan-footprint polygon, .scope-frame .sample-mark circle { fill: none; stroke-width: 2px; }
+.scope-frame .beam-mark { stroke: white; }
+.scope-frame .move-mark { stroke: #00addc; }
+.scope-frame .scan-footprint { stroke: #ff9a38; fill: #ff9a38; }
+.scope-frame .sample-mark { stroke: #b2d33b; }
+.scope-frame .sample-mark text { stroke: #263023; stroke-width: 3px; paint-order: stroke; fill: #b2d33b; font: 16px Arial; }
+@media(max-width: 850px) { .microscope-layout { grid-template-columns: minmax(0,1fr); } .microscope-layout aside { max-height: 12rem; } }

@@ -18,6 +18,10 @@ run `pixi run local-browser` from the repository root. This builds the browser
 and launches it on loopback using its own locked Pixi environment. See the
 [workstation guide](browser/README.md#launch) for prerequisites and options.
 
+The same launcher includes [Workspace → Acquire](browser/README.md#acquire)
+for building QueueServer items, monitoring the on-axis camera and working with
+shared samples. It does not start the legacy `smi-acquire` Panel service.
+
 ## Frontend development
 
 Use Node 24 LTS (Node 22.12+ is also supported) and npm. From `frontend/`:

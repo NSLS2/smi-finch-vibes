@@ -10,7 +10,9 @@ import threading
 import time
 
 import pytest
+import httpx
 import uvicorn
+import qserver
 
 from examples import fixture_app
 
@@ -108,6 +110,107 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox):
     monkeypatch.setenv("SMI_BROWSER_CACHE_DIR", str(tmp_path / "data"))
     password = secrets.token_hex(16)
     app, ws = fixture_app(monkeypatch, password)
+    import published
+    rows = [dict(group=[], revision=k, timestamp=t) for k, t in [('latest-version', '2026-12-03'), ('older-version', '2026-12-02')]]
+    monkeypatch.setattr(published, 'revisions', lambda catalog, uid: rows)
+    monkeypatch.setattr(published, 'products', lambda catalog, uid, group, revision, frame: dict(
+        frames=1, maps={}, curves={}, derived={}, metadata={}, products=[revision + '-product']))
+    queue_requests = []
+    queued_items = []
+    immediate_items = []
+    environment_open = False
+    autostart_enabled = False
+    console_messages = ['fixture console\n' + 'x' * 2000]
+    finish_environment = threading.Event()
+    requested_environment = None
+
+    def manager(req):
+        nonlocal environment_open, requested_environment, autostart_enabled
+        queue_requests.append((req.method, req.url.path))
+        assert req.headers['Authorization'] == 'ApiKey fixture-key'
+        if req.url.path == '/api/queue/autostart':
+            assert req.method == 'POST'
+            autostart_enabled = json.loads(req.content)['enable']
+            assert isinstance(autostart_enabled, bool)
+            return httpx.Response(200, json={'success': True, 'msg': ''})
+        if req.url.path in ('/api/environment/open', '/api/environment/close'):
+            assert req.method == 'POST'
+            requested_environment = req.url.path.endswith('/open')
+        if finish_environment.is_set() and requested_environment is not None:
+            environment_open = requested_environment
+            requested_environment = None
+        if req.url.path == '/api/queue/item/add':
+            queued_items.append(json.loads(req.content)['item'])
+            return httpx.Response(200, json={'success': True, 'item': {**queued_items[-1], 'item_uid': 'fixture-item'}})
+        if req.url.path == '/api/queue/item/add/batch':
+            queued_items.extend(json.loads(req.content)['items'])
+            return httpx.Response(200, json={'success': True})
+        if req.url.path == '/api/console_output_update':
+            assert req.method == 'GET'
+            cursor = json.loads(req.content)['last_msg_uid']
+            start = 0 if cursor == 'ALL' else int(cursor)
+            return httpx.Response(200, json={'success': True, 'last_msg_uid': str(len(console_messages)),
+                'console_output_msgs': [{'time': 1796300000, 'msg': text} for text in console_messages[start:]]})
+        payloads = {
+            'status': {'manager_state': 'creating_environment' if requested_environment else 'idle',
+                       'plan_queue_mode': {'ignore_failures': False}, 're_state': 'idle' if environment_open else None,
+                       'queue_autostart_enabled': autostart_enabled,
+                       'worker_environment_exists': environment_open,
+                       'worker_environment_state': 'idle' if environment_open else None},
+            'queue/get': {'items': [], 'running_item': {}}, 'history/get': {'items': immediate_items},
+            'plans/allowed': {'plans_allowed': {'det_exposure_time': {'name': 'det_exposure_time',
+                'parameters': [{'name': 'exp_t'}, {'name': 'meas_t', 'default': '1'},
+                               {'name': 'period_delay', 'default': '0.001'}]}}},
+            'devices/allowed': {'devices_allowed': {}},
+            'environment/open': {}, 'environment/close': {},
+        }
+        return httpx.Response(200, json={'success': True, **payloads[req.url.path.removeprefix('/api/')]})
+
+    monkeypatch.setenv('QSERVER_HTTP_SERVER_API_KEY', 'fixture-key')
+    monkeypatch.setenv('QSERVER_HTTP_SERVER_URI', 'https://queue.invalid')
+    manager_client = httpx.Client(transport=httpx.MockTransport(manager))
+    forward = qserver.forward
+    monkeypatch.setattr(qserver, 'forward', lambda _, op, body: forward(manager_client, op, body))
+    # Use the same offline manager boundary for the acquisition monitor.
+    from acquire.service import Acquisition
+    from acquire.workstation import QueueMonitor
+    from acquire.commissioning import Commissioning
+
+    async def acquire_get(path):
+        if path == 'plans/allowed':
+            return {'plans_allowed': dict.fromkeys(('acquire_from_spec','shopen','shclose','count','scan','grid_scan','load_sample','move_piezo_xy','mv'), {})}
+        if path == 'devices/allowed':
+            return {'devices_allowed': dict.fromkeys(('pil2M','sample_piezo_x','sample_piezo_y','oav_acquire_time'), {'is_movable': True})}
+        with httpx.Client(transport=httpx.MockTransport(manager)) as client:
+            return client.get(f'https://queue.invalid/api/{path}', headers={'Authorization': 'ApiKey fixture-key'}).json()
+
+    monitor = QueueMonitor(acquire_get)
+    async def immediate(item):
+        saved = dict(item, item_uid=f'ui-{len(immediate_items)}', result={'exit_status':'completed'})
+        immediate_items.append(saved)
+        return {'item': saved}
+
+    from PIL import Image
+    from unittest.mock import Mock
+    from acquire.bookmark_view import BookmarkView
+    monitor.controls = Commissioning(acquire_get, immediate, exposure='oav_acquire_time')
+    service = Acquisition(monitor, {'click_move_max_um':10, 'bookmarks':True, 'bookmark_goto_max_um':10})
+    async def add_batch(body):
+        return manager_client.post('https://queue.invalid/api/queue/item/add/batch', headers={'Authorization':'ApiKey fixture-key'}, json=body).json()
+    service.add_batch = add_batch
+    service.camera = Mock()
+    service.camera.image.return_value = Image.new('RGB',(128,96))
+    service.camera.exposure_readback.return_value = .1
+    service.camera.read_xy.return_value = [100.,50.]
+    service.camera.preview.side_effect = lambda stack,x,y,*size: dict(stack=stack,x=x,y=y,center=[64,48],chi=0.,dx=64-x,dy=48-y,units='um')
+    monkeypatch.setattr('acquire.service.microscope_status',lambda _: dict(shutter='Open',attenuation=12.5,
+        pose=dict(piezo_x=100,piezo_y=50,piezo_chi=0,stage_chi=0),center=[64,48],beam_size=[7,3],
+        size=[128,96],matrix=[[1,0],[0,1]],units='um',max_points=1000))
+    records={'schema_version':1,'magazine':{'holder_ids':['h'],'measurement_holder_id':'h'},
+             'holder:h':{'id':'h','name':'Fixture bar','sample_ids':['s']},
+             'sample:s':{'id':'s','name':'Film XY','holder_id':'h','updated':1.,
+                         'nominal':{'frame':'lab','piezo_x':101,'piezo_y':55,'piezo_z':0}}}
+    service.bookmarks=BookmarkView(lambda keys:[records.get(k) for k in keys]);app.state.acquisition=service
     release_search = threading.Event()
     searches = []
     from examples import sci
@@ -170,6 +273,138 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox):
                 'return !document.querySelector("[aria-label=\\"Search value\\"]").matches(":disabled")'
             )
             release_search.set()
+            click('Derived logbook')
+            until(lambda: contains('fixture driver') and contains("plan_name='count'") and contains('0 s'))
+            assert not contains('fixture-entry-0')
+            for count in (50, 75, 100, 105):
+                js('const s=document.querySelector(".logbook-scroll"); s.scrollTop=s.scrollHeight;')
+                until(lambda: js('return document.querySelectorAll(".logbook-scroll tbody tr").length >= arguments[0]', count))
+            assert contains('End of logbook.')
+            js('document.querySelector(".logbook-scroll tbody tr:last-child button").click();')
+            until(lambda: contains('nested fixture result'))
+            assert contains('fixture-entry-104')
+            click('smi/derived')
+            until(lambda: contains('fixture task'))
+            assert js('return document.querySelectorAll(".logbook-scroll tbody tr").length === 105 && document.querySelector(".logbook-scroll").scrollTop > 0')
+            click('QueueServer')
+            def in_queue(script):
+                return js('const doc=document.querySelector("iframe")?.contentDocument;' + script)
+
+            until(lambda: in_queue('return doc?.querySelector("[role=tab][aria-selected=true]")?.textContent === "Add Item";'))
+            assert in_queue('return [...doc.querySelectorAll("button")].find(b=>b.textContent==="Close worker environment").disabled;')
+            assert in_queue('''const frame=document.querySelector("iframe"), main=doc.querySelector(".queue-layout");
+                return frame.getBoundingClientRect().bottom <= innerHeight+1 &&
+                    main.getBoundingClientRect().bottom <= frame.clientHeight+1 &&
+                    main.getBoundingClientRect().right <= frame.clientWidth+1;''')
+            in_queue('doc.querySelectorAll("[role=tab]")[1].click();')
+            until(lambda: js('return document.querySelector("iframe")?.contentDocument?.body?.innerText.includes("fixture console")'))
+            def console_fits():
+                return in_queue('''const panel = doc.querySelector('[role=tabpanel]:not([hidden])');
+                    const output = panel.querySelector('pre');
+                    return output.clientWidth > 0 && output.scrollWidth <= output.clientWidth + 1
+                        && output.getBoundingClientRect().right <= panel.getBoundingClientRect().right + 1
+                        && doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1;''')
+
+            assert console_fits()
+            console_messages.append('\n' + ('another line\n' * 240) + 'latest fixture message')
+            until(lambda: in_queue('''const out=doc.querySelector('.queue-console');
+                return out.textContent.startsWith('fixture console') && out.textContent.endsWith('latest fixture message') && out.scrollTop > 0 &&
+                    out.scrollTop + out.clientHeight >= out.scrollHeight - 2;'''))
+            js('document.querySelector("iframe").style.maxWidth = "420px";')
+            assert console_fits()
+            js('document.querySelector("iframe").style.removeProperty("max-width");')
+            assert js('return document.querySelector("iframe").contentDocument.body.innerText.includes("Open worker environment")')
+            assert all(method == 'GET' for method, _ in queue_requests)
+            switch = "doc.querySelector('[role=switch][aria-label=\"Queue autostart\"]')"
+            assert in_queue(f'return {switch}.getAttribute("aria-checked");') == 'false'
+            in_queue(f'{switch}.click();')
+            firefox('DismissAlert', {})
+            assert ('POST', '/api/queue/autostart') not in queue_requests
+            for expected in ('true', 'false'):
+                in_queue(f'{switch}.click();')
+                firefox('AcceptAlert', {})
+                until(lambda: in_queue(f'return !{switch}.disabled && {switch}.getAttribute("aria-checked") === "{expected}";'))
+            assert queue_requests.count(('POST', '/api/queue/autostart')) == 2
+            js('const b=[...document.querySelector("iframe").contentDocument.querySelectorAll("button")].find(b=>b.textContent==="Open worker environment"); b.click();')
+            in_queue('[...doc.querySelectorAll("button")].find(b=>b.textContent==="Confirm open").click();')
+            until(lambda: ('POST', '/api/environment/open') in queue_requests)
+            until(lambda: in_queue('return doc.body.innerText.includes("Request accepted; waiting for the worker to open");'))
+            finish_environment.set()
+            until(lambda: in_queue('return doc.body.innerText.includes("Worker environment opened.");'))
+            in_queue('doc.querySelectorAll("[role=tab]")[0].click();')
+            in_queue('const row=[...doc.querySelectorAll("form li")].find(el=>el.textContent.includes("det exposure time")); row.click();')
+            for name, value in [('exp_t', '0.25'), ('meas_t', '1.50'), ('period_delay', '0.002')]:
+                js('''const doc=document.querySelector('iframe').contentDocument;
+                    const input=doc.getElementById(arguments[0]+'ParamInputTooltip').parentElement.querySelector('input');
+                    Object.getOwnPropertyDescriptor(doc.defaultView.HTMLInputElement.prototype,'value').set.call(input,arguments[1]);
+                    input.dispatchEvent(new Event('input',{bubbles:true}));''', name, value)
+            expected_times = {'exp_t': 0.25, 'meas_t': 1.5, 'period_delay': 0.002}
+            assert in_queue('return JSON.parse(doc.querySelector("form pre").textContent).item.kwargs;') == expected_times
+            in_queue('[...doc.querySelectorAll("form button")].find(b=>b.textContent==="Add To Queue").click();')
+            assert 'Add to the live queue?' in firefox('GetAlertText', {})['value']
+            firefox('AcceptAlert', {})
+            until(lambda: queued_items)
+            assert queued_items[0]['kwargs'] == expected_times
+            close_button = '[...doc.querySelectorAll("button")].find(b=>b.textContent==="Close worker environment")'
+            until(lambda: in_queue(f'return !{close_button}.disabled;'))
+            in_queue(f'{close_button}.click();')
+            in_queue('[...doc.querySelectorAll("button")].find(b=>b.textContent==="Confirm close").click();')
+            until(lambda: ('POST', '/api/environment/close') in queue_requests)
+            until(lambda: in_queue('return doc.body.innerText.includes("Worker environment closed.");'))
+            click('Acquire')
+            until(lambda: contains('Compose acquisition'))
+            js('''const input=[...document.querySelectorAll('.acquisition label')].find(l=>l.textContent==='Sample name ').querySelector('input');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'fixture film');
+                input.dispatchEvent(new Event('input',{bubbles:true}));''')
+            js('''const input=document.querySelector('.acquisition input[placeholder="Comma-separated values"]');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'12000, 12100');
+                input.dispatchEvent(new Event('input',{bubbles:true}));''')
+            click('Append axis to draft')
+            add_acquisition = '[...document.querySelectorAll("button")].find(b=>b.textContent === "Add acquisition to queue")'
+            until(lambda: js(f'return !{add_acquisition}.disabled;'))
+            js(f'{add_acquisition}.click();')
+            assert 'acquire_from_spec' in firefox('GetAlertText', {})['value']
+            firefox('AcceptAlert', {})
+            until(lambda: contains('Queued acquire_from_spec'))
+            assert queued_items[-1] == dict(item_type='plan', name='acquire_from_spec', args=[
+                dict(name='fixture film', axes=[dict(type='energy', values=[12000, 12100])], geometry='transmission')])
+            environment_open = True
+            click('Camera')
+            until(lambda: contains('Queue: Ready') and contains('12.5×') and contains('Film XY'))
+            def tap():
+                js('''const img=document.querySelector('.scope-frame img'), r=img.getBoundingClientRect();
+                      img.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,clientX:r.left+r.width/2+2,clientY:r.top+r.height/2}));''')
+            tap()
+            until(lambda: js('return !!document.querySelector(".move-mark")'))
+            assert not immediate_items
+            tap()
+            until(lambda: immediate_items and immediate_items[-1]['name']=='move_piezo_xy')
+            until(lambda: contains('finished completed'))
+            until(lambda: js('return document.querySelector(".acquisition input[type=range]").disabled===false;'))
+            js('''const s=document.querySelector('.acquisition input[type=range]');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(s,'-2');
+                s.dispatchEvent(new Event('input',{bubbles:true}));''')
+            assert len(immediate_items)==1  # dragging previews; only the release sends a command
+            js('document.querySelector(".acquisition input[type=range]").dispatchEvent(new KeyboardEvent("keyup",{key:"ArrowRight",bubbles:true}));')
+            until(lambda: len(immediate_items)==2)
+            assert immediate_items[-1]['args']==['oav_acquire_time',.01]
+            def confirm_queue(prefix):
+                selector='[...document.querySelectorAll(".microscope button")].find(b=>b.textContent.startsWith(arguments[0]))'
+                until(lambda:js(f'return {selector}?.disabled===false',prefix))
+                js(f'{selector}.click()',prefix)
+                assert 'shared queue' in firefox('GetAlertText', {})['value']
+                firefox('AcceptAlert', {})
+            for shutter in ('shopen', 'shclose'):
+                confirm_queue('Queue '+shutter)
+                until(lambda: queued_items[-1]['name']==shutter)
+            for mode,plan in [('Line X','scan'),('Grid','grid_scan'),('Sample points','count')]:
+                js('const s=document.querySelector(".microscope select");s.value=arguments[0];s.dispatchEvent(new Event("change",{bubbles:true}));',mode)
+                if mode=='Line X': js('document.querySelector(".microscope-layout aside input[type=checkbox]").click()')
+                until(lambda: js('return !!document.querySelector(".scan-footprint polygon")'))
+                confirm_queue('Queue '+{'Grid':'grid','Line X':'line','Sample points':'sample counts'}[mode])
+                until(lambda:queued_items[-1]['name']==plan)
+                assert queued_items[-2]['name']=='load_sample' and queued_items[-1]['kwargs']['md']=={'sample_name':'Film XY'}
+            click('Tiled catalog')
             assert not contains("Microsoft sign-in") and not contains("Tiled logout")
             assert js("""const rail=document.querySelector('.page-rail'), r=rail.getBoundingClientRect();
                 const buttons=[...rail.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
@@ -322,9 +557,13 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox):
             click("Pin")
             click("Clear unpinned")
             click("Unpin")
+            click("Published reductions (2)")
+            until(lambda: contains("latest-version-product"))
+            assert choose('Published revision', 'older-version')
+            until(lambda: contains("older-version-product"))
             click("Export")
-            until(lambda: contains("Export ZIP"))
-            click("Export ZIP")
+            until(lambda: contains("Publish to Tiled"))
+            assert contains("smi/processed/fixture-a")
             assert len(ws.results) == 1
         except BaseException:
             print(

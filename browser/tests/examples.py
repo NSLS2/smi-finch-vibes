@@ -123,7 +123,27 @@ def synthetic_result(uid, *, geometry="transmission", **params):
 
 def fixture_app(patch, password):
     ws = Workstation()
-    ws.catalog = {k: Run(k, i) for i, k in enumerate(("fixture-a", "fixture-b"), 1)}
+    class Derived(dict):
+        structure_family = 'container'
+        specs = []
+        metadata = {'task_name': 'fixture task', 'record_type': 'task',
+                    'attrs': {'driver_name': 'fixture driver', 'parameters': {'plan_name': 'count'},
+                              'run_time_seconds': 0, 'result': {'message': 'nested fixture result'}}}
+
+        def sort(self, order):
+            assert order == ('', -1)
+            return self
+
+        def items(self):
+            return list(super().items())
+
+    entry = Derived()
+    entries = Derived({f'fixture-entry-{i}': entry for i in range(105)})
+
+    class ScanCatalog(dict):
+        parent = {('derived',): entries, **{('derived', name): entry for name in entries}}
+
+    ws.catalog = ScanCatalog({k: Run(k, i) for i, k in enumerate(("fixture-a", "fixture-b"), 1)})
     patch.setattr(auth, "tiled_whoami", lambda _: "offline-operator")
     patch.setattr(sci.nsls2api, "api_reachable", lambda: True)
     patch.setattr(sci.nsls2api, "fetch_cycles", lambda: ["fixture"])

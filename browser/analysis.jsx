@@ -1131,8 +1131,7 @@ export function Process({
   const [peaks, showPeaks] = useState(false);
   const [compare, setCompare] = useState(false),
     [band, setBand] = useState('Horizontal cut');
-  const [auto, setAuto] = useState(false),
-    [skip, setSkip] = useState(false);
+  const [skip, setSkip] = useState(false);
   const [cache, setCache] = useState(null);
   const [skipCollected, setSkipCollected] = useState(false),
     [stage, setStage] = useState(true);
@@ -1381,28 +1380,7 @@ export function Process({
       >
         Clear processed history
       </button>
-      <label>
-        <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-        Configure reduction with proposal export
-      </label>
-      {auto && settings && (
-        <Export
-          uids={uids}
-          stream={stream || 'primary'}
-          notify={notify}
-          reduce={{
-            geometry,
-            settings: {
-              ...Object.fromEntries(
-                Object.entries(masks).filter(([k]) => geometry !== 'grazing' || k !== 'saxs_mask'),
-              ),
-              ...settings,
-            },
-            ...batchOptions,
-          }}
-          start={start}
-        />
-      )}
+      <p>To publish a completed reduction, open Export.</p>
       <label>
         Result frame (blank = merged){' '}
         <input type="number" min="0" value={frame} onChange={(e) => setFrame(e.target.value)} />
@@ -1735,7 +1713,7 @@ function ResultPlots({ data, band, onBand, settings }) {
           key={name}
           traces={[{ type: 'heatmap', x, y, z }]}
           onBox={
-            (name === 'q / frame') === (band === 'Peak range') ? (s) => onBand(name, s) : undefined
+            onBand && (name === 'q / frame') === (band === 'Peak range') ? (s) => onBand(name, s) : undefined
           }
           layout={{
             title: { text: name },
@@ -1805,6 +1783,53 @@ function ResultPlots({ data, band, onBand, settings }) {
       )}
     </>
   );
+}
+
+export function TiledExport({ uids, start, rev, busy }) {
+  const preview = useData('tiled-export-preview', { uids }, rev);
+  const ready = preview.result?.has_writer && !preview.result.unavailable.length;
+  return <>
+    <h3>Publish to smi/processed</h3>
+    <p>Export creates a new revision for each selected scan, with the access tags of its source run.</p>
+    <ul>{uids.map(uid => <li key={uid}><code>smi/processed/{uid}</code></li>)}</ul>
+    <ErrorText value={preview.error} />
+    {preview.result && !preview.result.has_writer && <p>Export requires the SMI writing workstation.</p>}
+    {!!preview.result?.unavailable.length && <p>Process these scans in transmission geometry in this session first: {preview.result.unavailable.join(', ')}</p>}
+    <button disabled={!ready || preview.loading || busy} onClick={() => {
+      if (window.confirm(`Publish new revisions for ${uids.length} selected scan(s) to smi/processed?`))
+        start('tiled-export', { uids, confirm: true });
+    }}>Publish to Tiled</button>
+  </>;
+}
+
+export function Published({ uid, revisions, signedIn }) {
+  const [choice, setChoice] = useState('');
+  const [frame, setFrame] = useState('');
+  const rows = revisions.result || [];
+  const id = row => [...row.group, row.revision].join('/');
+  const selected = rows.find(row => id(row) === choice) || rows[0];
+  const response = useData(selected ? 'published-products' : null, {
+    uid, group: selected?.group, revision: selected?.revision, frame: frame === '' ? null : Number(frame),
+  });
+  if (!signedIn) return <p>Sign in to Tiled to browse published reductions.</p>;
+  if (!selected) return revisions.error ? <ErrorText value={revisions.error} /> :
+    <p>{revisions.loading ? 'Checking smi/processed…' : 'No published reduction for this scan.'}</p>;
+  return <>
+    <label>Published revision <select aria-label="Published revision" value={id(selected)} onChange={e => { setChoice(e.target.value); setFrame(''); }}>
+      {rows.map((row, i) => <option key={id(row)} value={id(row)}>
+        {row.timestamp} · {row.revision.slice(0, 8)}{i === 0 ? ' (latest)' : ''}
+      </option>)}
+    </select></label>
+    <label>Frame (blank = merged) <input type="number" min="0" max={response.result ? response.result.frames - 1 : undefined}
+      value={frame} onChange={e => setFrame(e.target.value)} /></label>
+    <ErrorText value={revisions.error || response.error} />
+    {response.loading && <p>Loading published data…</p>}
+    {response.result && <>
+      <ResultPlots data={response.result} />
+      <Tree name="Publication metadata" value={response.result.metadata} />
+      <p>Stored products: {response.result.products.join(', ')}</p>
+    </>}
+  </>;
 }
 
 export function Export({ uids, stream, collection = false, labels, notify, reduce, start }) {

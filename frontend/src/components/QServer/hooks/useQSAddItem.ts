@@ -76,13 +76,10 @@ export function useQSAddItem({
         (parameters: ParameterInputDict) => {
             const parametersCopy = JSON.parse(JSON.stringify(parameters));
 
-            if (isGlobalMetadataChecked) {
-                if (globalMetadata) {
-                    if (!('md' in parametersCopy)) {
-                        parametersCopy.md = {};
-                    }
-                    parametersCopy.md.value = { ...globalMetadata, ...parametersCopy.md.value };
-                }
+            // These fields come from the selected plan's QueueServer signature.
+            // Constant metadata fills an md field; it must never introduce one.
+            if (isGlobalMetadataChecked && parametersCopy.md) {
+                parametersCopy.md.value = { ...globalMetadata, ...parametersCopy.md.value };
             }
 
             setBody((state) => {
@@ -93,6 +90,10 @@ export function useQSAddItem({
                     const val = parametersCopy[key].value;
                     if (val === '' || (Array.isArray(val) && val.length === 0)) {
                         // value is empty, do not add to kwargs
+                    } else if (parametersCopy[key].annotation?.type === 'float' && typeof val === 'string'
+                        && val.trim() !== '' && Number.isFinite(Number(val))) {
+                        // History items from older clients can contain a numeric string.
+                        newKwargs[key] = Number(val);
                     } else {
                         newKwargs[key] = parametersCopy[key].value;
                     }
@@ -122,19 +123,26 @@ export function useQSAddItem({
             ];
 
             for (const param of allowedPlans[plan].parameters) {
+                // Older SMI workers publish the exposure plan without type annotations.
+                const exposureTime = plan === 'det_exposure_time' &&
+                    ['exp_t', 'meas_t', 'period_delay'].includes(param.name);
                 const defaultValue = multiSelectParamList.includes(param.name) ? [] : '';
                 const isRequiredByDefinition =
                     param.description && param.description.toLowerCase().trim().startsWith('req');
                 tempParameters[param.name] = {
                     ...param,
+                    annotation: param.annotation ?? (exposureTime ? { type: 'float' } : undefined),
                     value: defaultValue,
                     required:
+                        (exposureTime && param.default === undefined) ||
                         requiredParamList.includes(param.name) || isRequiredByDefinition === true,
                 };
             }
 
             if (parameters !== undefined) {
                 for (const key in parameters) {
+                    // Older queue/history items may contain automatically injected md.
+                    if (key === 'md' && !tempParameters.md) continue;
                     tempParameters[key].value = parameters[key] as string | string[];
                 }
             }

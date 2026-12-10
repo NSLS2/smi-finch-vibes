@@ -147,7 +147,6 @@ export default function QSParameterInput({
             return (
                 <SingleSelectInput
                     required={parameter.required}
-                    isItemInArray={isItemInArray}
                     addItem={replaceItem}
                     value={parameter.value}
                     label={parameterName}

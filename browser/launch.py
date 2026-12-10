@@ -1,6 +1,8 @@
 """Launch the native Finch workstation on loopback using its locked environment."""
 
 import argparse
+import json
+import math
 import os
 from pathlib import Path
 import secrets
@@ -12,7 +14,24 @@ ROOT = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=5017)
+    panel = parser.add_argument_group('Acquire tab')
+    panel.add_argument('--live-camera-config', help='Microscope YAML (default: BEAM_IMAGE_CONFIG or ~/smi-acquire/config/microscope.local.yaml)')
+    panel.add_argument('--exposure-device', help='Verified QueueServer setpoint for this camera')
+    jogs = panel.add_mutually_exclusive_group()
+    jogs.add_argument('--piezo-jogs', action='store_true', help='Enable the five named piezo jogs')
+    jogs.add_argument('--jog-axis', help='Single commissioned worker motor')
+    panel.add_argument('--jog-step', type=float, help='Positive fixed jog distance in motor units')
+    panel.add_argument('--jog-units', help='Units for a single jog axis')
+    panel.add_argument('--angular-step-deg', type=float, help='Piezo theta/chi jog step')
+    panel.add_argument('--click-move-max-um', type=float, help='Enable confirmed camera XY moves up to this per-axis limit')
+    panel.add_argument('--queue-controls', action='store_true', help='Enable Acquire RunEngine actions')
+    panel.add_argument('--bookmarks', action='store_true', help='Enable shared sample records in Acquire')
+    panel.add_argument('--bookmark-goto-max-um', type=float, help='Enable bounded piezo XYZ bookmark recall')
     args = parser.parse_args()
+    if args.bookmark_goto_max_um is not None and (not args.bookmarks or not math.isfinite(args.bookmark_goto_max_um) or args.bookmark_goto_max_um <= 0):
+        parser.error('--bookmark-goto-max-um needs --bookmarks and a finite positive limit')
+    if args.click_move_max_um is not None and not 0 < args.click_move_max_um <= 100:
+        parser.error('--click-move-max-um must be in (0, 100]')
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
     legacy = Path(
@@ -43,10 +62,12 @@ def main():
         SMI_BROWSER_SOURCE=str(legacy),
         SMI_BROWSER_CACHE_DIR=str(cache / "scans"),
         SMI_LOCAL_PASSWORD=password,
+        FINCH_ACQUIRE_OPTIONS=json.dumps(vars(args)),
         PYTHONNOUSERSITE="1",
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONPATH=os.pathsep.join(
-            [str(ROOT), str(legacy), str(ROOT.parent.parent / "smi-tiled/src")]
+            [str(ROOT), str(legacy), str(ROOT.parent.parent / "smi-tiled/src"),
+             str(Path(os.environ.get('SMI_PROFILE_SOURCE', Path.home() / '.ipython/profile_collection')) / 'src')]
         ),
     )
     os.execve(python, [str(python), str(ROOT / "server.py"), str(args.port)], env)
