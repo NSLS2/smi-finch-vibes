@@ -8,6 +8,7 @@ version = "0.1.0"
 
 [tasks]
 local-browser = { cmd = "bash browser/local-browser.sh" }
+local-analysis = { cmd = "bash browser/local-browser.sh --analysis-only" }
 serve = { cmd = "tiled serve config config.yml --host 127.0.0.1" }
 fetch-examples = { cmd = "python copy_example_data.py" }
 

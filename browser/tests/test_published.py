@@ -1,8 +1,9 @@
 from types import SimpleNamespace
 
-import pytest
+from fastapi.testclient import TestClient
 
 import published
+from beamline_server import application
 from examples import synthetic_result
 from server import Workstation
 from smi_tiled.upload import UploadSession
@@ -37,11 +38,13 @@ def test_only_confirmed_export_publishes_in_memory_result(monkeypatch):
     monkeypatch.setattr(UploadSession, 'upload', upload)
     monkeypatch.setattr(ws, 'start', lambda label, work: work(lambda *args: None))
     args = {'uids': ['uid']}
-    assert ws.dispatch('tiled-export-preview', args)['unavailable'] == ['uid']
-    ws.keep('uid', synthetic_result('uid', progress=lambda *args: None), {})
-    assert ws.dispatch('tiled-export-preview', args)['unavailable'] == []
-    with pytest.raises(ValueError, match='Confirm export'):
-        ws.dispatch('tiled-export', args)
-    assert uploads == []
-    assert ws.dispatch('tiled-export', dict(args, confirm=True))['published'] == {'uid': 'published'}
+    with TestClient(application('offline', ws)) as client:
+        assert client.post('/api/tiled-export-preview', json=args).status_code == 403
+        client.headers['Authorization'] = 'Bearer offline'
+        assert client.post('/api/tiled-export-preview', json=args).json()['unavailable'] == ['uid']
+        ws.keep('uid', synthetic_result('uid', progress=lambda *args: None), {})
+        assert client.post('/api/tiled-export-preview', json=args).json()['unavailable'] == []
+        assert client.post('/api/tiled-export', json=args).status_code == 400
+        assert uploads == []
+        assert client.post('/api/tiled-export', json=dict(args, confirm=True)).json()['published'] == {'uid': 'published'}
     assert uploads == ['uid']

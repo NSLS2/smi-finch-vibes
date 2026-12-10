@@ -19,5 +19,10 @@ frontend=$(cd "${FINCH_FRONTEND:-../frontend}" && pwd)
         npm run build
     fi
 )
+if [[ ${1:-} == --analysis-only ]]; then
+    shift
+    bash build.sh --analysis-only
+    exec pixi run --locked --manifest-path pixi.toml serve-analysis "$@"
+fi
 bash build.sh
 exec pixi run --locked --manifest-path pixi.toml serve "$@"

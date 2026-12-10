@@ -11,9 +11,7 @@ import secrets
 ROOT = Path(__file__).resolve().parent
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=5017)
+def add_beamline_options(parser):
     panel = parser.add_argument_group('Acquire tab')
     panel.add_argument('--live-camera-config', help='Microscope YAML (default: BEAM_IMAGE_CONFIG or ~/smi-acquire/config/microscope.local.yaml)')
     panel.add_argument('--exposure-device', help='Verified QueueServer setpoint for this camera')
@@ -27,10 +25,18 @@ def main():
     panel.add_argument('--queue-controls', action='store_true', help='Enable Acquire RunEngine actions')
     panel.add_argument('--bookmarks', action='store_true', help='Enable shared sample records in Acquire')
     panel.add_argument('--bookmark-goto-max-um', type=float, help='Enable bounded piezo XYZ bookmark recall')
+
+
+def main(*, beamline=True):
+    description = __doc__ if beamline else 'Launch the analysis-only Finch app on loopback.'
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument('--port', type=int, default=5017)
+    if beamline:
+        add_beamline_options(parser)
     args = parser.parse_args()
-    if args.bookmark_goto_max_um is not None and (not args.bookmarks or not math.isfinite(args.bookmark_goto_max_um) or args.bookmark_goto_max_um <= 0):
+    if beamline and args.bookmark_goto_max_um is not None and (not args.bookmarks or not math.isfinite(args.bookmark_goto_max_um) or args.bookmark_goto_max_um <= 0):
         parser.error('--bookmark-goto-max-um needs --bookmarks and a finite positive limit')
-    if args.click_move_max_um is not None and not 0 < args.click_move_max_um <= 100:
+    if beamline and args.click_move_max_um is not None and not 0 < args.click_move_max_um <= 100:
         parser.error('--click-move-max-um must be in (0, 100]')
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
@@ -42,8 +48,9 @@ def main():
         parser.error(
             "install the Finch Pixi environment and provide the smi-browser source checkout"
         )
+    assets = ROOT / ('dist' if beamline else 'dist-analysis')
     if not all(
-        (ROOT / "dist" / f).is_file() for f in ("workspace.js", "plotly.min.js")
+        (assets / f).is_file() for f in ("workspace.js", "plotly.min.js")
     ):
         parser.error("build the Finch frontend with bash build.sh first")
     cache_home = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
@@ -62,7 +69,6 @@ def main():
         SMI_BROWSER_SOURCE=str(legacy),
         SMI_BROWSER_CACHE_DIR=str(cache / "scans"),
         SMI_LOCAL_PASSWORD=password,
-        FINCH_ACQUIRE_OPTIONS=json.dumps(vars(args)),
         PYTHONNOUSERSITE="1",
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONPATH=os.pathsep.join(
@@ -70,7 +76,10 @@ def main():
              str(Path(os.environ.get('SMI_PROFILE_SOURCE', Path.home() / '.ipython/profile_collection')) / 'src')]
         ),
     )
-    os.execve(python, [str(python), str(ROOT / "server.py"), str(args.port)], env)
+    if beamline:
+        env['FINCH_ACQUIRE_OPTIONS'] = json.dumps(vars(args))
+    entry = 'beamline_server.py' if beamline else 'server.py'
+    os.execve(python, [str(python), str(ROOT / entry), str(args.port)], env)
 
 
 if __name__ == "__main__":
