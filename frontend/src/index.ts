@@ -28,16 +28,33 @@ export type { TiledHeatmapSelectorProps } from './features/TiledHeatmapSelector'
 export { default as Beamstop } from './features/Beamstop';
 export type { BeamstopProps } from './features/Beamstop';
 
-export { default as HubAppLayout } from './components/HubAppLayout';
-export type { HubAppLayoutProps } from './components/HubAppLayout';
+export { default as FinchAppLayout } from './components/FinchAppLayout/FinchAppLayout';
+export type { FinchAppLayoutProps } from './components/FinchAppLayout/FinchAppLayout';
 
-export { default as HubHeader } from './components/HubHeader';
-export type { HubHeaderProps } from './components/HubHeader';
+export { default as FinchHeader } from './components/FinchAppLayout/FinchHeader';
+export type { FinchHeaderProps } from './components/FinchAppLayout/FinchHeader';
 
-export { default as HubMainContent } from './components/HubMainContent';
-export type { HubMainContentProps } from './components/HubMainContent';
-export { default as HubSidebar } from './components/HubSidebar';
-export type { HubSidebarProps } from './components/HubSidebar';
+export { default as FinchMainContent } from './components/FinchAppLayout/FinchMainContent';
+export type { FinchMainContentProps } from './components/FinchAppLayout/FinchMainContent';
+
+export { default as FinchPageTabs } from './components/FinchAppLayout/FinchPageTabs';
+export type { FinchPageTabsProps } from './components/FinchAppLayout/FinchPageTabs';
+
+export { default as FinchSidebar } from './components/FinchAppLayout/FinchSidebar';
+export type { FinchSidebarProps } from './components/FinchAppLayout/FinchSidebar';
+
+// @deprecated — use Finch* equivalents
+export { default as HubAppLayout } from './components/FinchAppLayout/FinchAppLayout';
+export type { FinchAppLayoutProps as HubAppLayoutProps } from './components/FinchAppLayout/FinchAppLayout';
+
+export { default as HubHeader } from './components/FinchAppLayout/FinchHeader';
+export type { FinchHeaderProps as HubHeaderProps } from './components/FinchAppLayout/FinchHeader';
+
+export { default as HubMainContent } from './components/FinchAppLayout/FinchMainContent';
+export type { FinchMainContentProps as HubMainContentProps } from './components/FinchAppLayout/FinchMainContent';
+
+export { default as HubSidebar } from './components/FinchAppLayout/FinchSidebar';
+export type { FinchSidebarProps as HubSidebarProps } from './components/FinchAppLayout/FinchSidebar';
 
 export { default as ContainerQServer } from './components/QServer/ContainerQServer';
 export type { ContainerQServerProps } from './components/QServer/ContainerQServer';
@@ -166,6 +183,8 @@ export { default as HistogramPlot } from './components/Histogram/HistogramPlot';
 export { default as HistogramPlotSettings } from './components/Histogram/HistogramPlotSettings';
 
 // EXPERIMENT
+export { default as Experiment } from './components/Experiment/Experiment';
+export { default as ExperimentFormGeneric } from './components/Experiment/ExperimentFormGeneric';
 export { default as ExperimentHistory } from './components/Experiment/ExperimentHistory';
 export { default as ExperimentAngleScan } from './components/Experiment/ExperimentAngleScan';
 export { default as ExperimentEnergyScan } from './components/Experiment/ExperimentEnergyScan';
@@ -205,6 +224,99 @@ export { default as useOphydPVSocket } from './api/ophyd/useOphydPVSocket';
 export { default as useOphydDeviceSocket } from './api/ophyd/useOphydDeviceSocket';
 export { default as useSimOphydPVSocket } from './api/ophyd/useSimOphydPVSocket';
 export { useTiledMostRecentDetImage } from './components/Tiled/hooks/useTiledMostRecentDetImage';
+export { useTiledRunTableColumns } from './components/Tiled/hooks/useTiledRunTableColumns';
+
+// TILED HOOKS — see src/api/tiled. The retired set lives in src/api/tiled_archive; the closest
+// replacements are: useTiledSearchResultsQuery / useTiledSearchByIdQuery -> useTiledSearchQuery,
+// useTiledItemMetadataQuery -> useTiledMetadataQuery, useTiledTableDataAsJsonQuery ->
+// useTiledTablePartitionAsJSONQuery, useTiledXArrayDataQuery -> useTiledArrayAsJSONQuery.
+export {
+    // search
+    useTiledSearchQuery,
+    useTiledSearchBySpecsQuery,
+    useTiledSearchByFullTextQuery,
+    useTiledSearchByMetadataEqualsQuery,
+    useTiledSearchByStructureFamilyQuery,
+    useTiledSearchByRegexQuery,
+    useTiledSearchByMetadataComparisonQuery,
+    // metadata
+    useTiledMetadataQuery,
+    // arrays
+    useTiledArrayAsQuery,
+    useTiledArrayAsJSONQuery,
+    useTiledArrayAsPngQuery,
+    useTiledArrayAsBufferQuery,
+    useTiledArrayImagePath,
+    // tables
+    useTiledTableAsQuery,
+    useTiledTablePartitionAsJSONQuery,
+    useTiledTablePartitionAsJSONSequenceQuery,
+    useTiledTableFullAsJSONQuery,
+    useTiledTableFullAsJSONSequenceQuery,
+    // server + auth
+    useTiledServerInfoQuery,
+    useTiledLoginMutation,
+    // graph
+    useTiledGraphNodeEntitiesQuery,
+    useTiledBindGraphEntityMutation,
+    // streaming (websocket)
+    useTiledSubscription,
+    useTiledContainerSubscription,
+    useTiledTableSubscription,
+    useTiledArraySubscription,
+    TiledWebSocketClient,
+    TiledSubscription,
+    buildTiledWebSocketUrl,
+    parseTiledStreamMessage,
+    // client resolution, keys and invalidation
+    useTiledClient,
+    useTiledQueryScope,
+    useTiledInvalidate,
+    tiledQueryKeys,
+    tiledQueryRoots,
+    invalidateTiledRoots,
+    invalidateAllTiledQueries,
+    TILED_INVALIDATION_BUNDLES,
+    TILED_QUERY_ROOT,
+    // errors
+    TiledEndpointUnavailableError,
+    isTiledEndpointUnavailableError,
+    // Shared across every backend, so exported once here rather than from each.
+    FinchMissingArgumentError,
+    isFinchMissingArgumentError,
+    // the injection seam
+    TiledApiProvider,
+    useTiledApiClient,
+    useTiledApiClientOptional,
+} from './api/tiled';
+export type {
+    TiledApiProviderProps,
+    TiledClientLike,
+    TiledClientResolution,
+    TiledHookError,
+    TiledLoginVariables,
+    TiledQueryScope,
+    TiledQueryRootName,
+    TiledInvalidationBundleName,
+    FinchQueryOptions,
+    FinchMutationOptions,
+    TiledGraphOperationKind,
+    TiledStreamMessage,
+    TiledConnectionStatus,
+    TiledSubscriptionError,
+    TiledSubscriptionOptions,
+    TiledWebSocketClientOptions,
+    UseTiledSubscriptionOptions,
+    UseTiledSubscriptionResult,
+    UseTiledContainerSubscriptionOptions,
+    UseTiledTableSubscriptionOptions,
+    UseTiledTableSubscriptionResult,
+    UseTiledArraySubscriptionOptions,
+    UseTiledArraySubscriptionResult,
+} from './api/tiled';
+// The cross-backend transport contract. Exported so that code implementing a Finch-shaped API layer
+// has something to conform to — see `src/api/shared/requestOptions.ts`.
+export type { FinchRequestOptions, FinchHttpRequestOptions } from './api/shared/requestOptions';
 
 // OPHYD TYPES
 export * as OphydDeviceSocketTypes from './api/ophyd/ophydDeviceSocketTypes';
@@ -217,28 +329,37 @@ export {
 } from './api/ophyd/socketPaths';
 
 // QSERVER API
-export { createQServerApiClient } from './api/qServer/client';
-export type { QServerApiConfig } from './api/qServer/client';
+export { QServerApiClient, createQServerApiClient } from './api/qServer';
+export type { QServerClientConfig, QServerRequestOptions } from './api/qServer';
 
-export * as QServerRequests from './api/qServer/requests';
+/**
+ * The 70 free functions over the app-wide default client, plus its configuration setters.
+ *
+ * Namespaced because several names (`getStatus`, `getQueue`, …) are far too generic to sit in a
+ * library's top-level namespace. Inside a component prefer the hooks below.
+ */
+export * as QServerRequests from './api/qServer/client/facade';
 
-export {
-    useQueueQuery,
-    useQueueHistoryQuery,
-    useStatusQuery,
-    usePlansAllowedQuery,
-    useDevicesAllowedQuery,
-    useQueueItemQuery,
-    useRunsActiveQuery,
-    useAddQueueItemMutation,
-    useExecuteQueueItemMutation,
-    useRemoveQueueItemMutation,
-    useOpenEnvironmentMutation,
-    useStartREMutation,
-    usePauseREMutation,
-    useResumeREMutation,
-    useAbortREMutation,
-} from './api/qServer/hooks';
+/** Everything in the queue-server layer, also available as a namespace. */
+export * as QServerAPI from './api/qServer';
+
+/**
+ * Everything in the Tiled layer, also available as a namespace.
+ *
+ * The hooks themselves are exported flat above; this adds the package re-exports (`TiledApiClient`,
+ * `setDefaultTiledUrl`, the `getTiled*` request functions, the structure guards) without putting two
+ * dozen more names in the top-level namespace.
+ */
+export * as TiledAPI from './api/tiled';
+
+// QSERVER HOOKS — one per endpoint, 29 queries and 41 mutations; see src/api/qServer/hooks.
+// The retired set lives in src/api/qServer_archive. Renames: useQueueQuery -> useQueueGetQuery,
+// useStatusQuery -> useQueueGetStatusQuery, useQueueHistoryQuery -> useQueueGetHistoryQuery,
+// usePlansAllowedQuery -> useQueueGetPlansAllowedQuery, useAddQueueItemMutation ->
+// useQueueAddItemMutation, useStartREMutation -> useQueueStartMutation, and so on. Note the queries
+// take (arg?, queryOptions?, requestOptions?) positionally — TanStack options move one slot right,
+// and transport is last. See src/api/shared/queryOptions.ts for the convention.
+export * from './api/qServer/hooks';
 
 export type {
     GetStatusResponse,
@@ -251,8 +372,9 @@ export type {
     PostItemAddResponse,
     PostItemExecuteResponse,
     PostItemRemoveResponse,
-    PostEnvironmentOpenResponse,
-    PostREResponse,
+    // The retired PostEnvironmentOpenResponse and PostREResponse are these two.
+    EnvironmentResponse,
+    ReControlResponse,
     BaseQueueItem,
     QueueItem,
     FailedQueueItem,
@@ -272,58 +394,80 @@ export type {
 } from './api/qServer/types';
 
 //TYPES
-export type { RouteItem } from './types/navigationRouterTypes';
+export type { RouteItem, RouteTab } from './types/navigationRouterTypes';
 export type { Device, Devices } from './types/deviceControllerTypes';
 
 //CONTEXT PROVIDERS
 export { FinchConfigProvider, useOptionalFinchConfig } from './app/FinchConfigProvider';
 
-// Tiled API namespace - groups all Tiled functionality under a clear namespace
-import * as TiledAPI from '@blueskyproject/tiled';
+// Tiled API namespace - groups all Tiled functionality under a clear namespace.
+//
+// Now backed by Finch's own client in `@/api/tiled` rather than by @blueskyproject/tiled. Every key
+// below keeps its name and signature, so no consumer of this namespace changes; what sits behind
+// them is Finch code, typed from Tiled's OpenAPI schema, with the write half of the API available
+// for the first time.
+//
+// This namespace stays deliberately small — it is the legacy surface, kept so existing call sites
+// keep working. New code should import from `@/api/tiled` directly, where the hooks, the full
+// client and the remaining ~40 operations live.
+import * as TiledApi from './api/tiled';
 
 export const Tiled = {
     // Path management
-    setInitialPath: TiledAPI.setInitialPath,
-    getInitialPath: TiledAPI.getInitialPath,
+    setInitialPath: TiledApi.setDefaultInitialPath,
+    getInitialPath: TiledApi.getDefaultTiledInitialPath,
 
     // Authentication and server configuration
-    setAuthErrorCallback: TiledAPI.setAuthErrorCallback,
-    getDefaultUrl: TiledAPI.getDefaultTiledUrl,
-    setBearerToken: TiledAPI.setBearerToken,
-    getServerInfo: TiledAPI.getServerInfo,
-    loginWithPassword: TiledAPI.loginUserWithNamePassword,
+    setAuthErrorCallback: TiledApi.setDefaultAuthErrorCallback,
+    getDefaultUrl: () => TiledApi.getDefaultTiledApiClient().getBaseUrl(),
+    setDefaultUrl: TiledApi.setDefaultTiledUrl,
+    setApiKey: TiledApi.setGlobalApiKey,
+    setBearerToken: TiledApi.setDefaultBearerToken,
+    getServerInfo: TiledApi.getTiledServerInfo,
+    loginWithPassword: TiledApi.loginWithDefaultTiledClient,
+
+    // The client itself, for anything the helpers below do not cover
+    getClient: TiledApi.getDefaultTiledApiClient,
+    setClient: TiledApi.setDefaultTiledApiClient,
+    resetClient: TiledApi.resetDefaultTiledApiClient,
 
     // Search and data retrieval
-    getSearchResults: TiledAPI.getSearchResults,
-    getSearchResultsBySpecs: TiledAPI.getSearchResultsBySpecs,
-    getItemMetadata: TiledAPI.getItemMetadata,
-    getBlueskyPlanMetadata: TiledAPI.getBlueskyPlanMetadata,
-    getFirstSearchWithApiKey: TiledAPI.getFirstSearchWithApiKey,
-    getTableDataAsJson: TiledAPI.getTableDataAsJson,
-    getTableDataAsSequence: TiledAPI.getTableDataAsSequence,
-    getStructuredArrayData: TiledAPI.getStructuredArrayData,
-    getXArrayData: TiledAPI.getXArrayData,
+    getSearchResults: TiledApi.getTiledSearch,
+    getItemMetadata: TiledApi.getTiledMetadata,
+    getTableDataAsJson: TiledApi.getTiledTablePartitionAsJSON,
+    getTableDataAsSequence: TiledApi.getTiledTablePartitionAsJSONSequence,
+    getTableFullAsJson: TiledApi.getTiledTableFullAsJSON,
+    getTableFullAsSequence: TiledApi.getTiledTableFullAsJSONSequence,
+    getArrayData: TiledApi.getTiledArrayAsJSON,
 
     // Comprehensive search functions
-    searchBySpecs: TiledAPI.searchBySpecs,
-    searchByFulltext: TiledAPI.searchByFulltext,
-    searchByMetadataEquals: TiledAPI.searchByMetadataEquals,
-    searchByMetadataComparison: TiledAPI.searchByMetadataComparison,
-    searchByRegex: TiledAPI.searchByRegex,
-    searchByStructureFamily: TiledAPI.searchByStructureFamily,
+    searchBySpecs: TiledApi.getTiledSearchBySpecs,
+    searchByFulltext: TiledApi.getTiledSearchByFullText,
+    searchByMetadataEquals: TiledApi.getTiledSearchByMetadataEquals,
+    searchByStructureFamily: TiledApi.getTiledSearchByStructureFamily,
 
     // Image handling
-    generateFullImagePngPath: TiledAPI.generateFullImagePngPath,
-    getAuthenticatedImage: TiledAPI.getAuthenticatedImage,
-
-    // Configuration and state management
-    setReverseSort: TiledAPI.setReverseSort,
-    resetGlobalState: TiledAPI.resetGlobalState,
+    generateFullImagePngPath: TiledApi.getTiledArrayAsImagePath,
+    getAuthenticatedImage: TiledApi.getTiledArrayAsPng,
+    setMaxArrayBytes: TiledApi.setGlobalMaxArrayBytes,
 
     // Type guards
-    isArrayStructure: TiledAPI.isArrayStructure,
-    isTableStructure: TiledAPI.isTableStructure,
-    isContainerStructure: TiledAPI.isContainerStructure,
+    isArrayStructure: TiledApi.isArrayStructure,
+    isTableStructure: TiledApi.isTableStructure,
+    isContainerStructure: TiledApi.isContainerStructure,
+
+    // Writes. New — there was no equivalent while this wrapped the package.
+    createNode: TiledApi.createTiledNode,
+    updateMetadata: TiledApi.updateTiledMetadata,
+    patchMetadata: TiledApi.patchTiledMetadata,
+    deleteNode: TiledApi.deleteTiledNode,
+    putArrayFull: TiledApi.putTiledArrayFull,
+    patchArrayFull: TiledApi.patchTiledArrayFull,
+
+    // Faceting, revisions and webhooks. Also new.
+    getDistinct: TiledApi.getTiledDistinct,
+    getRevisions: TiledApi.getTiledRevisions,
+    listWebhooks: TiledApi.listTiledWebhooks,
 };
 
 export type { FinchConfig } from './app/FinchConfigProvider';

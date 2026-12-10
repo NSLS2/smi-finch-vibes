@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import TiledWriterMultiScatterPlot from '@/components/Tiled/TiledWriterMultiScatterPlot';
-import { TiledSearchConfig, TiledSearchResult, getSearchResults } from '@blueskyproject/tiled';
+import { useTiledSearchQuery, type TiledSearchConfig } from '@/api/tiled';
 import { Shuffle, Sliders, PaintBrush } from '@phosphor-icons/react';
 import { Tooltip } from 'react-tooltip';
 import { cn } from '@/lib/utils';
@@ -51,39 +51,26 @@ export default function TiledLinePlotMaker({
     const [blueskyIds, setBlueskyIds] = useState<string[]>([]);
     const [traceNames, setTraceNames] = useState<Record<string, string>>({});
     const [plotTitle, setPlotTitle] = useState('');
-    const [xAxis, setXAxis] = useState(
-        import.meta.env.VITE_XAS_SCATTER_X ?? 'mono_energy_energy_eV',
-    );
-    const [yAxis, setYAxis] = useState(import.meta.env.VITE_XAS_SCATTER_Y ?? 'amptek_fluo_roi_sum');
+    const [xAxis, setXAxis] = useState('seq_num');
+    const [yAxis, setYAxis] = useState('time');
     const handleIDSelect = (id: string) => {
         setBlueskyIds((prev) => [...prev, id]);
     };
     const handleIDUnselect = (id: string) => {
         setBlueskyIds((prev) => prev.filter((existingId) => existingId !== id));
     };
-    const [searchResults, setSearchResults] = useState<TiledSearchResult | null>(null);
-    useEffect(() => {
-        const fetchData = async () => {
-            //eventually uncomment this and get the key contains working once that's updated in tiled api
-            const searchConfig: TiledSearchConfig = {
-                // options: {
-                //     sort: '-',
-                // },
-                filters: {
-                    specs: { include: ['BlueskyRun'], exclude: [] },
-                },
-                initialPath,
-                baseUrl: tiledBaseUrl,
-            };
-            try {
-                const results: TiledSearchResult | null = await getSearchResults(searchConfig);
-                setSearchResults(results);
-            } catch (error) {
-                console.error('Error fetching ExperimentHistory data:', error);
-            }
-        };
-        fetchData();
-    }, [initialPath, tiledBaseUrl]);
+    //eventually uncomment this and get the key contains working once that's updated in tiled api
+    // Filters and pagination are the two halves of the config; transport is the last argument.
+    const searchConfig: TiledSearchConfig = {
+        searchOptions: { sort: '-' },
+        searchFilters: { specs: { include: ['BlueskyRun'], exclude: [] } },
+    };
+
+    const searchQuery = useTiledSearchQuery('', searchConfig, undefined, {
+        initialPath,
+        baseUrl: tiledBaseUrl,
+    });
+    const searchResults = searchQuery.data;
     return (
         <article
             className={cn(
@@ -160,6 +147,11 @@ export default function TiledLinePlotMaker({
                         <div className="flex flex-grow min-h-0 px-2">
                             {/* All Data For selection */}
                             <ul className="w-72 h-full overflow-y-auto rounded-scrollbar border-r-2 borer-slate-300 pr-2">
+                                {searchQuery.isError && (
+                                    <li className="text-red-400">
+                                        Could not load runs: {searchQuery.error.message}
+                                    </li>
+                                )}
                                 {searchResults &&
                                     searchResults.data.map((item) => {
                                         const meta = item?.attributes?.metadata;
@@ -351,6 +343,8 @@ export default function TiledLinePlotMaker({
                 title={plotTitle || undefined}
                 className={cn('h-full border-2 border-black/20', classNamePlot)}
                 plotClassName="h-full"
+                tiledBaseUrl={tiledBaseUrl}
+                initialPath={initialPath}
             />
         </article>
     );

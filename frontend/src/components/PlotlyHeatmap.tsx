@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import Plot from 'react-plotly.js';
+import Plot from '@/lib/plot';
 import { cn } from '@/lib/utils';
 
 export type PlotlyHeatmapProps = {
@@ -209,7 +209,7 @@ export default function PlotlyHeatmap({
                                 text: title,
                             },
                             xaxis: {
-                                title: xAxisTitle,
+                                title: { text: xAxisTitle },
                                 automargin: false,
                                 showticklabels: showTicks,
                                 showgrid: showTicks,
@@ -217,7 +217,7 @@ export default function PlotlyHeatmap({
                                 //scaleanchor: "y", // Ensure squares remain proportional
                             },
                             yaxis: {
-                                title: yAxisTitle,
+                                title: { text: yAxisTitle },
                                 range: [-0.5, array.length - 0.5], // Dynamically adjust y-axis range
                                 autorange: flipYAxis ? 'reversed' : false,
                                 automargin: false,

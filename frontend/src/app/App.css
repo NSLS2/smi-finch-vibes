@@ -1,11 +1,56 @@
+@import './bnl-tokens.css';
+
 /* Remove default spinner styling for WebKit-based browsers (Chrome, Edge, Safari) */
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none; /* Remove spinner appearance */
-  margin: 0; /* Remove margin */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none; /* Remove spinner appearance */
+    margin: 0; /* Remove margin */
 }
 
 /* Remove default spinner styling for Firefox */
-input[type="number"] {
-  -moz-appearance: textfield; /* Remove spinner in Firefox */
+input[type='number'] {
+    -moz-appearance: textfield; /* Remove spinner in Firefox */
+}
+
+.smi-app {
+    color: var(--bnl-text);
+    background: var(--bnl-surface);
+    font-family: var(--bnl-font-sans);
+}
+
+.smi-app .smi-header {
+    background: var(--bnl-surface);
+    border-bottom: 3px solid var(--bnl-lime);
+}
+
+.smi-app .smi-title {
+    color: var(--bnl-primary);
+    font-weight: 300;
+}
+
+.smi-app .smi-page-title {
+    color: var(--bnl-text);
+    font-weight: 500;
+}
+
+.smi-app .smi-sidebar {
+    background: var(--bnl-primary-band);
+    font-family: var(--bnl-font-ui);
+}
+
+.smi-app .smi-nav-link {
+    color: var(--bnl-text-inverse);
+    transition: var(--bnl-transition);
+}
+
+.smi-app .smi-nav-active,
+.smi-app .smi-nav-link:hover {
+    color: var(--bnl-primary);
+    background: var(--bnl-surface);
+    border-radius: var(--bnl-radius);
+}
+
+.smi-app .smi-content {
+    color: var(--bnl-text);
+    background: var(--bnl-surface-tint);
 }

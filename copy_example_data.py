@@ -1,3 +1,4 @@
+import os
 import sys
 
 from tiled.structures.core import StructureFamily
@@ -77,9 +78,12 @@ def copy_table(src, dst, key):
 def main(argv=None):
     argv = argv or sys.argv
     uids = argv[1:]
-    
+    if not uids:
+        raise SystemExit("Provide at least one run UID to copy.")
+    api_key = os.environ["TILED_SINGLE_USER_API_KEY"]
+
     c = from_uri('https://tiled.nsls2.bnl.gov')
-    dst = from_uri('http://localhost:8000', api_key='secret')
+    dst = from_uri('http://localhost:8000', api_key=api_key)
     results = c['smi/migration'].search(KeysFilter(uids))
     deepcopy(results, dst)
 

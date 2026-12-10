@@ -80,20 +80,7 @@ export function FinchConfigProvider({
 }) {
     // Clean the config once when it changes
     const cleanedConfig = useMemo(() => {
-        const cleaned = cleanConfig(config);
-
-        // Log any URLs that were cleaned for debugging
-        Object.entries(config).forEach(([key, value]) => {
-            const cleanedValue = cleaned[key as keyof FinchConfig];
-            if (value && value !== cleanedValue) {
-                console.info(`Cleaned ${key}: "${value}" → "${cleanedValue}"`);
-            }
-        });
-
-        //Log final cleaned config for debugging
-        console.debug('Final cleaned Finch config:', cleaned);
-
-        return cleaned;
+        return cleanConfig(config);
     }, [config]);
 
     return (

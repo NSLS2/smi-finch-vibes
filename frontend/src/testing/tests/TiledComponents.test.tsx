@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
@@ -11,11 +11,22 @@ vi.mock('react-plotly.js', () => ({
 // both when tested directly and when rendered inside TiledWriterScatterPlot.
 vi.mock('@tanstack/react-query', () => ({
     useQuery: vi.fn(),
+    useQueries: vi.fn(),
 }));
 
 vi.mock('../../components/PlotlyScatter', () => ({
-    default: ({ data }: { data?: { x?: unknown[] }[] }) => (
-        <div data-testid="plotly-scatter" data-point-count={data?.[0]?.x?.length ?? 0} />
+    default: ({
+        data,
+        layout,
+    }: {
+        data?: { x?: unknown[] }[];
+        layout?: { plot_bgcolor?: string };
+    }) => (
+        <div
+            data-testid="plotly-scatter"
+            data-point-count={data?.[0]?.x?.length ?? 0}
+            data-plot-bgcolor={layout?.plot_bgcolor ?? ''}
+        />
     ),
 }));
 
@@ -69,7 +80,17 @@ vi.mock('../../components/Tiled/TiledMultiScatterPlot', () => ({
 
 // ── Imports (after mocks) ──────────────────────────────────────────────────────
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueries } from '@tanstack/react-query';
+
+// Loaded via vi.importActual so the real component runs against the mocked hooks above.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let RealTiledMultiScatterPlot: any;
+beforeAll(async () => {
+    const mod = await vi.importActual<{ default: unknown }>(
+        '../../components/Tiled/TiledMultiScatterPlot',
+    );
+    RealTiledMultiScatterPlot = mod.default;
+});
 import { useTiledWriterDetImageHeatmap } from '../../components/Tiled/hooks/useTiledWriterDetImageHeatmap';
 import { useTiledWriterScatterPlot } from '../../components/Tiled/hooks/useTiledWriterScatterPlot';
 import { useTiledWriterMultiScatterPlot } from '../../components/Tiled/hooks/useTiledWriterMultiScatterPlot';
@@ -89,6 +110,20 @@ describe('TiledScatterPlot', () => {
             isLoading: false,
             error: null,
         } as unknown as ReturnType<typeof useQuery>);
+    });
+
+    it('paints the card and the plot the same colour, so neither frames the other', () => {
+        render(<TiledScatterPlot tiledTrace={trace} path="/some/path" backgroundColor="#f1f5f9" />);
+        const plot = screen.getByTestId('plotly-scatter');
+        expect(plot).toHaveAttribute('data-plot-bgcolor', '#f1f5f9');
+        expect(plot.parentElement).toHaveStyle({ backgroundColor: '#f1f5f9' });
+    });
+
+    it('defaults to a white card and plot', () => {
+        render(<TiledScatterPlot tiledTrace={trace} path="/some/path" />);
+        const plot = screen.getByTestId('plotly-scatter');
+        expect(plot).toHaveAttribute('data-plot-bgcolor', '#ffffff');
+        expect(plot.parentElement).toHaveStyle({ backgroundColor: '#ffffff' });
     });
 
     it('shows waiting message when path is null', () => {
@@ -277,8 +312,6 @@ describe('TiledWriterScatterPlot', () => {
             isLoading: false,
             error: null,
             enablePolling: false,
-            startCompletionPolling: vi.fn(),
-            stopCompletionPolling: vi.fn(),
         });
     });
 
@@ -288,8 +321,6 @@ describe('TiledWriterScatterPlot', () => {
             isLoading: true,
             error: null,
             enablePolling: false,
-            startCompletionPolling: vi.fn(),
-            stopCompletionPolling: vi.fn(),
         });
         render(<TiledWriterScatterPlot tiledTrace={trace} blueskyRunId="run-1" />);
         expect(screen.getByText('Loading Tiled data for run run-1...')).toBeInTheDocument();
@@ -301,8 +332,6 @@ describe('TiledWriterScatterPlot', () => {
             isLoading: false,
             error: 'Waiting for run ID',
             enablePolling: false,
-            startCompletionPolling: vi.fn(),
-            stopCompletionPolling: vi.fn(),
         });
         render(<TiledWriterScatterPlot tiledTrace={trace} blueskyRunId="run-1" />);
         expect(screen.getByText('Error: Waiting for run ID')).toBeInTheDocument();
@@ -319,8 +348,6 @@ describe('TiledWriterScatterPlot', () => {
             isLoading: false,
             error: null,
             enablePolling: false,
-            startCompletionPolling: vi.fn(),
-            stopCompletionPolling: vi.fn(),
         });
         render(<TiledWriterScatterPlot tiledTrace={trace} blueskyRunId="run-1" />);
         expect(
@@ -334,13 +361,40 @@ describe('TiledWriterScatterPlot', () => {
             isLoading: false,
             error: null,
             enablePolling: true,
-            startCompletionPolling: vi.fn(),
-            stopCompletionPolling: vi.fn(),
         });
         render(<TiledWriterScatterPlot tiledTrace={trace} blueskyRunId="run-1" />);
         expect(
             screen.getByText('Found Tiled path: /run/primary (Live - polling enabled)'),
         ).toBeInTheDocument();
+    });
+
+    it('greys the plot out once the run has stopped, and leaves an ongoing one white', () => {
+        // Polling and "the run is still going" are the same state: the hook stops polling exactly when
+        // the run's stop document appears.
+        vi.mocked(useTiledWriterScatterPlot).mockReturnValue({
+            tiledPath: '/run/primary',
+            isLoading: false,
+            error: null,
+            enablePolling: true,
+        });
+        const { rerender } = render(
+            <TiledWriterScatterPlot tiledTrace={trace} blueskyRunId="run-1" />,
+        );
+        expect(screen.getByTestId('plotly-scatter').parentElement).toHaveStyle({
+            backgroundColor: '#ffffff',
+        });
+
+        vi.mocked(useTiledWriterScatterPlot).mockReturnValue({
+            tiledPath: '/run/primary',
+            isLoading: false,
+            error: null,
+            enablePolling: false,
+        });
+        rerender(<TiledWriterScatterPlot tiledTrace={trace} blueskyRunId="run-1" />);
+        const finished = screen.getByTestId('plotly-scatter');
+        expect(finished.parentElement).toHaveStyle({ backgroundColor: '#f1f5f9' });
+        // The plot itself matches the card, so the card's padding is not left as a white frame.
+        expect(finished).toHaveAttribute('data-plot-bgcolor', '#f1f5f9');
     });
 
     it('hides status text when showStatusText is false', () => {
@@ -371,8 +425,6 @@ describe('TiledWriterScatterPlot', () => {
             isLoading: false,
             error: null,
             enablePolling: false,
-            startCompletionPolling: vi.fn(),
-            stopCompletionPolling: vi.fn(),
         });
         render(<TiledWriterScatterPlot tiledTrace={trace} blueskyRunId="run-1" />);
         // TiledScatterPlot with a real path and no data shows "No data available" (not the null-path message)
@@ -474,5 +526,71 @@ describe('TiledWriterMultiScatterPlot', () => {
             />,
         );
         expect(screen.getByTestId('multi-scatter-plot')).toHaveAttribute('data-title', 'My Scans');
+    });
+});
+
+// ── TiledMultiScatterPlot ─────────────────────────────────────────────────────
+
+describe('TiledMultiScatterPlot', () => {
+    function makeResult(
+        overrides: Partial<{ data: unknown; isLoading: boolean; error: unknown }> = {},
+    ) {
+        return { data: undefined, isLoading: false, error: null, ...overrides };
+    }
+
+    beforeEach(() => {
+        vi.mocked(useQueries).mockReturnValue([makeResult()]);
+    });
+
+    it('renders the PlotlyScatter component', () => {
+        render(<RealTiledMultiScatterPlot tiledTrace={trace} paths={[null]} />);
+        expect(screen.getByTestId('plotly-scatter')).toBeInTheDocument();
+    });
+
+    it('shows waiting overlay when all paths are null', () => {
+        vi.mocked(useQueries).mockReturnValue([makeResult(), makeResult()]);
+        render(<RealTiledMultiScatterPlot tiledTrace={trace} paths={[null, null]} />);
+        expect(screen.getByText('No data paths provided - waiting for paths')).toBeInTheDocument();
+    });
+
+    it('shows loading overlay when any query is loading', () => {
+        vi.mocked(useQueries).mockReturnValue([makeResult({ isLoading: true })]);
+        render(<RealTiledMultiScatterPlot tiledTrace={trace} paths={['/some/path']} />);
+        expect(screen.getByText('Loading data...')).toBeInTheDocument();
+    });
+
+    it('shows error overlay when a query fails', () => {
+        vi.mocked(useQueries).mockReturnValue([
+            makeResult({ error: new Error('network timeout') }),
+        ]);
+        render(<RealTiledMultiScatterPlot tiledTrace={trace} paths={['/some/path']} />);
+        expect(screen.getByText('Error loading data: network timeout')).toBeInTheDocument();
+    });
+
+    it('shows popupMessage overlay and suppresses other overlays', () => {
+        vi.mocked(useQueries).mockReturnValue([makeResult({ isLoading: true })]);
+        render(
+            <RealTiledMultiScatterPlot
+                tiledTrace={trace}
+                paths={['/some/path']}
+                popupMessage="Something went wrong"
+            />,
+        );
+        expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+        expect(screen.queryByText('Loading data...')).not.toBeInTheDocument();
+    });
+
+    it('shows column-mismatch overlay when x or y column is absent from data', () => {
+        vi.mocked(useQueries).mockReturnValue([makeResult({ data: { other: [1, 2] } })]);
+        render(<RealTiledMultiScatterPlot tiledTrace={trace} paths={['/some/path']} />);
+        expect(screen.getByText(/Column not found/)).toBeInTheDocument();
+        expect(screen.getByText('other')).toBeInTheDocument();
+    });
+
+    it('applies custom className to the container', () => {
+        const { container } = render(
+            <RealTiledMultiScatterPlot tiledTrace={trace} paths={[null]} className="my-class" />,
+        );
+        expect(container.firstChild).toHaveClass('my-class');
     });
 });

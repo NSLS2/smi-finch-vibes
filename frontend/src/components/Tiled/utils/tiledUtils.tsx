@@ -1,5 +1,4 @@
-import { TiledItemLinks } from '@blueskyproject/tiled';
-import { getBlueskyPlanMetadata } from '@blueskyproject/tiled';
+import { type TiledItemLinks } from '@/api/tiled';
 
 /**
  * Extracts the Tiled node path from a `TiledItemLinks` object.
@@ -24,38 +23,21 @@ export const getPathFromLinks = (links: TiledItemLinks) => {
 };
 
 /**
- * Checks if a Bluesky run is complete by looking for the 'stop' property in metadata
- * @param path - The bluesky run ID to check
- * @returns Promise<boolean> - true if run is complete, false if ongoing
+ * Returns a cleaned version of the initial path for Tiled searches.
+ * Removes leading and trailing slashes and whitespace.
+ * Returns `undefined` if the cleaned path is empty or if the input is `undefined`.
+ *
+ * @example
+ * cleanTiledInitialPath('  /beamline531/  ') // returns 'beamline531'
+ * cleanTiledInitialPath('/beamline531/') // returns 'beamline531'
+ * cleanTiledInitialPath('') // returns undefined
+ * cleanTiledInitialPath(undefined) // returns undefined
+ * @param path
+ * @returns
  */
-export const checkRunCompletion = async (path: string, url?: string): Promise<boolean> => {
-    try {
-        console.log(`[tiledUtils] Checking run completion for path: ${path}`);
-        const metadata = await getBlueskyPlanMetadata(path, url);
-
-        // Safety check: if metadata is falsy, don't proceed
-        if (!metadata) {
-            console.log(`[tiledUtils] No metadata returned, assuming run is ongoing`);
-            return false;
-        }
-
-        console.log(`[tiledUtils] Metadata result:`, metadata);
-
-        // Check if metadata has a 'stop' property at data.attributes.metadata.stop
-        const hasStop = metadata?.data?.attributes?.metadata?.stop !== undefined;
-
-        if (hasStop) {
-            console.log(`[tiledUtils] Run is complete (found 'stop' in data.attributes.metadata)`);
-            return true; // Run is complete
-        } else {
-            console.log(
-                `[tiledUtils] Run is still ongoing (no 'stop' in data.attributes.metadata)`,
-            );
-            return false; // Run is ongoing
-        }
-    } catch (error) {
-        console.warn(`[tiledUtils] Error checking metadata:`, error);
-        // On error, assume run is ongoing
-        return false;
-    }
+export const cleanTiledInitialPath = (path: string | undefined): string | undefined => {
+    if (!path) return undefined;
+    // Remove leading and trailing slashes and whitespace
+    const cleanedPath = path.trim().replace(/^\/+|\/+$/g, '');
+    return cleanedPath || undefined; // Return undefined if the cleaned path is empty
 };
