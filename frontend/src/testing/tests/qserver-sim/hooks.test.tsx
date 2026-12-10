@@ -23,10 +23,9 @@ import { defaultQServer } from '../../../lib/qserver-sim/scenarios/defaultQServe
  * real data, and a mutation refreshes the queries it should — without anyone calling
  * `invalidateQueries` by hand.
  */
-function harness(sim: QServerSim) {
-    const queryClient = new QueryClient({
+function harness(sim: QServerSim, queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: 0 } },
-    });
+    })) {
     const client = createQServerSimClient(sim);
 
     return {
@@ -40,6 +39,17 @@ function harness(sim: QServerSim) {
 }
 
 describe('qserver hooks against the simulator', () => {
+    it('isolates two injected simulators sharing a query cache', async () => {
+        const first = harness(defaultQServer());
+        const second = harness(defaultQServer(), first.queryClient);
+        const a = renderHook(() => ({ queue: useQueueGetQuery(), clear: useQueueClearMutation() }), first);
+        const b = renderHook(() => useQueueGetQuery(), second);
+        await waitFor(() => expect(b.result.current.data?.items).toHaveLength(3));
+        await a.result.current.clear.mutateAsync();
+        await waitFor(() => expect(a.result.current.queue.data?.items).toHaveLength(0));
+        expect(b.result.current.data?.items).toHaveLength(3);
+    });
+
     it('reads the queue, history and status consistently', async () => {
         const sim = defaultQServer();
         const { wrapper } = harness(sim);
@@ -163,7 +173,7 @@ describe('qserver hooks against the simulator', () => {
         await waitFor(() => expect(result.current.data).toBeDefined());
 
         const [entry] = queryClient.getQueryCache().getAll();
-        expect(entry.queryKey).toEqual(['qserver', 'queue', null, { baseUrl: 'client:injected' }]);
+        expect(entry.queryKey).toEqual(['qserver', 'queue', null, { baseUrl: expect.stringMatching(/^client:injected:\d+$/) }]);
 
         // The legacy prefix still matches, so existing invalidation calls keep working.
         const matched = queryClient.getQueryCache().findAll({ queryKey: ['qserver', 'queue'] });

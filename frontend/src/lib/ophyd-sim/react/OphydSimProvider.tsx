@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { useSimulatorLifecycle } from '../../useSimulatorLifecycle';
 import type { OphydSim } from '../core/types';
 import { OphydSimContext } from './OphydSimContext';
 
@@ -12,10 +13,7 @@ export interface OphydSimProviderProps {
 }
 
 export function OphydSimProvider({ sim, children }: OphydSimProviderProps) {
-    useEffect(() => {
-        sim.start();
-        return () => sim.stop();
-    }, [sim]);
+    useSimulatorLifecycle(sim);
 
     return <OphydSimContext.Provider value={sim}>{children}</OphydSimContext.Provider>;
 }

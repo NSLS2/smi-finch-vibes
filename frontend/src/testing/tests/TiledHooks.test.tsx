@@ -693,7 +693,7 @@ describe('client resolution', () => {
         expect(calls).toHaveLength(0);
     });
 
-    it('scopes an injected client with no base URL under the injected sentinel', async () => {
+    it('scopes an injected client with no base URL by its opaque identity', async () => {
         const { client } = makeStub({ omit: ['getBaseUrl'] });
         const { wrapper, queryClient } = makeWrapper({ injected: client });
 
@@ -701,7 +701,7 @@ describe('client resolution', () => {
         await waitFor(() => expect(result.current.data).toBeDefined());
 
         expect(queryClient.getQueryCache().getAll()[0].queryKey[3]).toEqual({
-            baseUrl: 'client:injected',
+            baseUrl: expect.stringMatching(/^client:injected:\d+$/),
             initialPath: '',
         });
     });

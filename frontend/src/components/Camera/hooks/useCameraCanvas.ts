@@ -166,7 +166,7 @@ export function useCameraCanvas({
     }, []);
 
     const startWebSocket = useCallback(() => {
-        if (canvasRef.current === null) return;
+        if (paused || canvasRef.current === null) return;
         if (ws.current !== null) {
             ws.current.close();
         }
@@ -270,7 +270,7 @@ export function useCameraCanvas({
             setSocketStatus('closed');
             frameCount.current = 0;
         };
-    }, [resolvedWsUrl, getImageArrayPV, getSizePVs, canvasSize, socketFactory]);
+    }, [paused, resolvedWsUrl, getImageArrayPV, getSizePVs, canvasSize, socketFactory]);
 
     useEffect(() => {
         // By default the stream starts paused — the user begins acquisition via

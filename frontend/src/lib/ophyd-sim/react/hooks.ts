@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useSyncExternalStore, useCallback } from 'react';
 import type { SimValue } from '../core/types';
 import { useOphydSim } from './OphydSimContext';
 
@@ -8,14 +8,9 @@ import { useOphydSim } from './OphydSimContext';
  */
 export function useSimSignal<T extends SimValue = SimValue>(name: string): T | undefined {
     const sim = useOphydSim();
-    const [value, setValue] = useState<T | undefined>(() => sim.get(name) as T | undefined);
-
-    useEffect(() => {
-        const unsub = sim.subscribe(name, (event) => setValue(event.value as T));
-        return unsub;
-    }, [sim, name]);
-
-    return value;
+    const subscribe = useCallback((notify: () => void) => sim.subscribe(name, notify), [sim, name]);
+    const snapshot = () => sim.get(name) as T | undefined;
+    return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
 /**
