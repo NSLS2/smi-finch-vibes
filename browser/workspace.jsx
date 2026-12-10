@@ -11,22 +11,31 @@ import {
   Layers,
   Download,
   ListChecks,
+  ListVideo,
+  BookOpen,
+  Aperture,
 } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 import FinchHeader from 'finch-header';
+import { DerivedLogbook } from './logbook';
+import Acquire from './acquire/app';
 import { CatalogActivity, ErrorText, request, Select, Table, Tree, useData, useLive } from './ui';
-import { Baselines, Collection, Explore, Export, Primary, Process } from './analysis';
+import { Baselines, Collection, Explore, TiledExport, Published, Primary, Process } from './analysis';
 
 const pages = [
   ['Tiled catalog', Database],
+  ['Derived logbook', BookOpen],
   ['Metadata', FileText],
   ['Primary', ChartLine],
   ['Baseline / Config', SlidersHorizontal],
   ['Explore', ScanLine],
   ['Grid', Grid2X2],
   ['Process', Settings2],
+  ['Published reductions', ChartLine],
   ['Collection', Layers],
   ['Export', Download],
+  ['QueueServer', ListVideo],
+  ['Acquire', Aperture],
 ];
 
 function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPage, flyout }) {
@@ -478,6 +487,7 @@ function Workspace({ lock }) {
   const session = useData('session', {}, sessionRev),
     meta = useData(uid ? 'metadata' : null, { uid }, revision);
   const streams = (meta.result?.streams || []).filter((s) => s !== 'baseline');
+  const publications = useData(uid && session.result?.user ? 'published-revisions' : null, { uid }, revision);
   const stream = streams.includes(choice)
     ? choice
     : streams.includes('primary')
@@ -684,7 +694,7 @@ function Workspace({ lock }) {
       <ErrorText value={failure || session.error || meta.error || data.error} />
       <div className="workspace">
         <div className="workspace-sidebar">
-          <nav className="page-rail" aria-label="Analysis pages">
+          <nav className="page-rail" aria-label="Workspace pages">
             <h2>Workspace</h2>
             {pages.map(([p, Icon]) => (
               <button
@@ -694,6 +704,7 @@ function Workspace({ lock }) {
               >
                 <Icon size={18} aria-hidden="true" />
                 {p}
+                {p === 'Published reductions' && publications.result?.length > 0 && ` (${publications.result.length})`}
               </button>
             ))}
           </nav>
@@ -753,7 +764,7 @@ function Workspace({ lock }) {
             locked={live}
             rev={revision}
           />
-          {!catalogPage && uid && (
+          {!catalogPage && !['QueueServer', 'Derived logbook', 'Acquire'].includes(page) && uid && (
             <p>
               {uid} · {uids.length} selected{' '}
               {streams.length > 0 && (
@@ -769,7 +780,11 @@ function Workspace({ lock }) {
               )}
             </p>
           )}
-          {catalogPage ? null : page === 'Collection' ? (
+          {page === 'Acquire' ? <Acquire /> : page === 'Derived logbook' ? (
+            <DerivedLogbook key={sessionRev} revision={revision} />
+          ) : page === 'QueueServer' ? (
+            <iframe title="Live Finch QueueServer controls" src="/qserver" className="qserver-frame" />
+          ) : catalogPage ? null : page === 'Collection' ? (
             <Collection items={items} setItems={setItems} rev={revision} notify={notify} />
           ) : !uid ? (
             <p>Select a scan from the catalog.</p>
@@ -847,7 +862,10 @@ function Workspace({ lock }) {
                 />
               )}
               {page === 'Export' && (
-                <Export uids={uids} stream={stream || 'primary'} notify={notify} />
+                <TiledExport uids={uids} start={start} rev={revision} busy={job?.state === 'running'} />
+              )}
+              {page === 'Published reductions' && (
+                <Published key={uid} uid={uid} revisions={publications} signedIn={Boolean(session.result?.user)} />
               )}
             </>
           )}

@@ -22,12 +22,21 @@ import { cn } from '@/lib/utils';
 
 export type QueueServerProps = {
     className?: string;
+    autoOpenEnvironment?: boolean;
+    tabbed?: boolean;
+    consoleWidget?: React.ReactElement;
 };
-export default function QueueServer({ className }: QueueServerProps) {
+export default function QueueServer({
+    className,
+    autoOpenEnvironment = true,
+    tabbed = false,
+    consoleWidget,
+}: QueueServerProps) {
     const [isQItemPopupVisible, setIsQItemPopupVisible] = useState(false);
     const [popupItem, setPopupItem] = useState<PopupItem | null>(null);
     const [isItemDeleteButtonVisible, setIsItemDeleteButtonVisible] = useState(true);
     const [copiedPlan, setCopiedPlan] = useState<CopiedPlan | null>(null);
+    const [activeTab, setActiveTab] = useState(0);
     const [isSidepanelExpanded, setIsSidepanelExpanded] = useState(false);
     const [minimizeAllWidgets, setMinimizeAllWidgets] = useState(false);
 
@@ -98,6 +107,7 @@ export default function QueueServer({ className }: QueueServerProps) {
         };
         const sanitizedPlan = removeDuplicateMetadata(plan);
         setCopiedPlan(sanitizedPlan);
+        setActiveTab(0);
     };
 
     const { data: initialStatus } = useQueueGetStatusQuery();
@@ -105,7 +115,7 @@ export default function QueueServer({ className }: QueueServerProps) {
     const hasCheckedEnvironment = useRef(false);
 
     useEffect(() => {
-        if (initialStatus && !hasCheckedEnvironment.current) {
+        if (autoOpenEnvironment && initialStatus && !hasCheckedEnvironment.current) {
             hasCheckedEnvironment.current = true;
             if (
                 initialStatus.worker_environment_exists === false ||
@@ -117,7 +127,7 @@ export default function QueueServer({ className }: QueueServerProps) {
                 openEnvironmentMutation.mutate();
             }
         }
-    }, [initialStatus, openEnvironmentMutation]);
+    }, [autoOpenEnvironment, initialStatus, openEnvironmentMutation]);
 
     return (
         <main
@@ -167,6 +177,7 @@ export default function QueueServer({ className }: QueueServerProps) {
 
             <div className="flex-grow  rounded-md">
                 <MainPanel
+                    tabs={tabbed ? { active: activeTab, select: setActiveTab } : undefined}
                     minimizeAllWidgets={minimizeAllWidgets}
                     expandPanel={handleSidepanelExpandClick}
                 >
@@ -180,13 +191,15 @@ export default function QueueServer({ className }: QueueServerProps) {
                         isGlobalMetadataChecked={isGlobalMetadataChecked}
                         globalMetadata={globalMetadata}
                     />
-                    <QSConsole
-                        title="Console Output"
-                        icon={tailwindIcons.commandLine}
-                        expandedHeight="h-full"
-                        defaultHeight="h-1/2"
-                        processConsoleMessage={processConsoleMessage}
-                    />
+                    {consoleWidget ?? (
+                        <QSConsole
+                            title="Console Output"
+                            icon={tailwindIcons.commandLine}
+                            expandedHeight="h-full"
+                            defaultHeight="h-1/2"
+                            processConsoleMessage={processConsoleMessage}
+                        />
+                    )}
                     <SettingsContainer
                         title="Settings"
                         icon={tailwindIcons.cog}

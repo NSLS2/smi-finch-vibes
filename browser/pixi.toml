@@ -20,11 +20,21 @@ httpx = "*"
 fastapi = "*"
 uvicorn = "*"
 pytest = "*"
+ophyd = "1.11.*"
+pyepics = "3.5.*"
+p4p = "4.2.*"
+bluesky-base = "1.15.*"
+pillow = "*"
+tornado = "*"
+pyyaml = "*"
+pydantic = ">=2,<3"
 
 [pypi-dependencies]
-tiled = { version = "==0.2.18", extras = ["client"] }
+tiled = { version = "==0.2.20", extras = ["client"] }
 bluesky-tiled-plugins = "==2.0.11"
+redis-json-dict = "==0.2.2"
+smi-plans = { url = "https://github.com/EliotGann/smi-plans/archive/da055f8f40405ad1b32b8952e17217624be2c1a6.tar.gz" }
 
 [tasks]
 serve = "python launch.py"
-test = { cmd = "python -m pytest -q tests", env = { PYTHONPATH = "../../smi-browser:../../smi-tiled/src", PYTHONNOUSERSITE = "1", PYTHONDONTWRITEBYTECODE = "1" } }
+test = { cmd = "python -m pytest -q tests acquire/tests", env = { PYTHONPATH = "../../smi-browser:../../smi-tiled/src", PYTHONNOUSERSITE = "1", PYTHONDONTWRITEBYTECODE = "1" } }

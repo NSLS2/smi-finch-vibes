@@ -46,24 +46,18 @@ function fieldInput(label: string): HTMLElement {
     return within(field as HTMLElement).getByRole('textbox');
 }
 
-/**
- * Pick a device from one of the two device widgets.
- *
- * A multi-device parameter renders a text input that opens its list on focus; a single-device one
- * renders a clickable row instead. Both then show the options as list items.
- */
+/** Use type-ahead for a single device, and the count-style picker for multiple devices. */
 async function pickDevice(label: string, device: string) {
     const field = screen.getByText(label).closest('div') as HTMLElement;
-    const textbox = within(field).queryByRole('textbox');
-    if (textbox) {
-        // Multi-device parameter: the list opens when the input takes focus.
-        await userEvent.click(textbox);
-    } else {
-        // Single-device parameter: the handler sits on the row below the label, not on the
-        // container, so clicking the container itself does nothing.
-        const rows = Array.from(field.children).filter((child) => child.tagName === 'DIV');
-        await userEvent.click(rows[rows.length - 1]);
+    const combo = within(field).queryByRole('combobox');
+    if (combo) {
+        await userEvent.type(combo, device.toUpperCase());
+        expect(within(field).getByRole('option', { name: device })).toBeVisible();
+        await userEvent.keyboard('{Enter}');
+        expect(combo).toHaveValue(device);
+        return;
     }
+    await userEvent.click(within(field).getByRole('textbox'));
     await userEvent.click(await within(field).findByText(device));
 }
 

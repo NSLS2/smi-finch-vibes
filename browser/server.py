@@ -1,10 +1,11 @@
 """Single-user loopback API. All scientific state and Tiled credentials stay in Python."""
 
 import hmac
+import json
 import os
 import threading
 from collections import OrderedDict
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from time import monotonic
 from concurrent.futures import CancelledError
 from pathlib import Path
@@ -12,7 +13,11 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zipfile import ZipFile
 
-from fastapi import FastAPI, Body, Header, HTTPException
+from fastapi import FastAPI, Body, Depends, Header, HTTPException, Request
+from starlette.responses import Response
+from acquire.service import Acquisition, acquire_error
+import httpx
+import qserver
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -33,6 +38,8 @@ from smi_browser.data.masks import (
 from smi_tiled.defaults import load_mask_polygons
 
 import science as sci
+import published
+import derived_logbook
 
 ROOT = Path(__file__).resolve().parent
 PAGESIZE = 25
@@ -121,6 +128,8 @@ class Workstation:
         return self.job.copy()
 
     def dispatch(self, action, data):
+        if action == 'derived-logbook':
+            return derived_logbook.browse(self.cat(), data.get('path', []), data.get('page', 0))
         if action in (
             "baselines",
             "metadata-list",
@@ -144,6 +153,8 @@ class Workstation:
             "matches",
         ):
             return self.catalog_action(action, data)
+        if action in ("tiled-export", "tiled-export-preview"):
+            return self.tiled_export(action, data)
         if action in ("reduce", "export", "collection-export", "export-preview"):
             return self.batch_action(action, data)
         if action == "job":
@@ -502,6 +513,41 @@ class Workstation:
             raise ValueError("Wait for the active job before exporting")
         return self.export_files(action, data, uids, destination)
 
+    def tiled_export(self, action, data):
+        from smi_tiled.integrator import CombinedReductionResult
+        from smi_tiled.upload import UploadSession
+
+        uids = selected_uids(data)
+        unavailable = [uid for uid in uids if uid not in self.results or
+                       not isinstance(self.results[uid][0], CombinedReductionResult)]
+        has_writer = bool(os.environ.get('TILED_BLUESKY_WRITING_API_KEY_SMI'))
+        if action == 'tiled-export-preview':
+            return dict(has_writer=has_writer, unavailable=unavailable)
+        if unavailable or not has_writer or data.get('confirm') is not True:
+            raise ValueError('Confirm export on the writing workstation after processing the selected transmission scans')
+        selected = [(uid, *self.results[uid]) for uid in uids]
+        session = UploadSession(reader=self.cat().parent.parent)
+
+        def publish(progress):
+            written, failures = {}, {}
+            try:
+                for uid, result, params in selected:
+                    if self.cancel.is_set():
+                        break
+                    progress('Publishing ' + uid, len(written) + len(failures), len(selected))
+                    try:
+                        publication = session.upload(result, overwrite='always', extra_params=params)
+                        written[uid] = publication.catalog_url
+                    except Exception as exc:
+                        failures[uid] = public_error(exc)
+                    if self.cancel.wait(0.1):
+                        break
+            finally:
+                session.close()
+            return dict(published=written, failures=failures, remaining=[u for u in uids if u not in written and u not in failures])
+
+        return self.start('Tiled export', publish)
+
     def export_files(self, action, data, uids, destination):
         folder = TemporaryDirectory(prefix="smi-browser-export-")
         path = Path(folder.name) / "smi-scans.zip"
@@ -543,6 +589,10 @@ class Workstation:
 
     def run_action(self, action, data):
         uid = sci.key(data["uid"])
+        if action == 'published-revisions':
+            return published.revisions(self.cat(), uid)
+        if action == 'published-products':
+            return published.products(self.cat(), uid, data['group'], data['revision'], data.get('frame'))
         if action == "products":
             if not self.restore(uid):
                 raise ValueError("Process this scan first")
@@ -790,18 +840,61 @@ def public_error(exc):
 
 def application(password, ws=None):
     ws = ws or Workstation()
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(app):
+        with httpx.Client(timeout=httpx.Timeout(5, connect=2), follow_redirects=False,
+                          limits=httpx.Limits(max_connections=8)) as client:
+            app.state.queue_client = client
+            try:
+                yield
+            finally:
+                if app.state.acquisition is not None:
+                    app.state.acquisition.cleanup.close()
 
-    @app.post("/api/{action}")
-    def api(
-        action: str, data: dict = Body(...), authorization: str = Header(default="")
-    ):
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.acquisition = None
+
+    def authorize(authorization: str = Header(default="")):
         if not hmac.compare_digest(
             authorization.encode(), f"Bearer {password}".encode()
         ):
             raise HTTPException(
                 403, "Reopen the workstation and enter its local password"
             )
+
+    @app.api_route('/api/acquire/{resource}', methods=['GET', 'POST'], dependencies=[Depends(authorize)])
+    async def acquisition(resource: str, request: Request):
+        if app.state.acquisition is None:
+            key = os.environ.get('QSERVER_HTTP_SERVER_API_KEY')
+            if not key:
+                raise HTTPException(503, 'Launch local-browser with QSERVER_HTTP_SERVER_API_KEY set.')
+            try:
+                app.state.acquisition = Acquisition.live(os.environ.get('QSERVER_HTTP_SERVER_URI', qserver.SMI_QUEUE),
+                    key, json.loads(os.environ.get('FINCH_ACQUIRE_OPTIONS', '{}')))
+            except ValueError as exc:
+                raise HTTPException(503, str(exc)) from None
+        service = app.state.acquisition
+        try:
+            if request.method == 'GET':
+                result = await service.get(resource, request.query_params)
+            else:
+                body = await request.json()
+                if not isinstance(body, dict):
+                    raise ValueError('Expected an Acquire request object.')
+                result = await service.post(resource, body)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise acquire_error(exc) from None
+        if isinstance(result, Response):
+            return result
+        return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+
+    @app.post("/api/{action}", dependencies=[Depends(authorize)])
+    def api(action: str, data: dict = Body(...)):
+        if action.startswith('qserver-'):
+            value = qserver.forward(app.state.queue_client, action.removeprefix('qserver-'), data)
+            return JSONResponse(value, headers={'Cache-Control': 'no-store'})
         try:
             with ws.lock:
                 value = ws.dispatch(action, data)
@@ -817,7 +910,9 @@ def application(password, ws=None):
     def assets(page: str):
         if page in ("", "browser", "browser/"):
             return HTMLResponse((ROOT / "index.html").read_text())
-        if page in ("workspace.js", "plotly.min.js"):
+        if page == 'qserver':
+            return HTMLResponse((ROOT / 'qserver.html').read_text())
+        if page in ("workspace.js", "plotly.min.js", "qserver.js", "qserver.css", "finch.css"):
             return FileResponse(ROOT / "dist" / page)
         if page == "workspace.css":
             return FileResponse(ROOT / page)
