@@ -34,7 +34,7 @@ export function useTiledSocketConfig(path: string): TiledSocketConfig {
     }
 
     const apiKey = requestDefaults.apiKey ?? readOptional(() => client.getApiKey()) ?? undefined;
-    const scopeUrl = scope.baseUrl === INJECTED_CLIENT_SCOPE ? undefined : scope.baseUrl;
+    const scopeUrl = scope.baseUrl.startsWith(`${INJECTED_CLIENT_SCOPE}:`) ? undefined : scope.baseUrl;
     const baseUrl = requestDefaults.baseUrl ?? scopeUrl;
     const resolvedPath = resolveTiledPath(path, scope.initialPath);
 

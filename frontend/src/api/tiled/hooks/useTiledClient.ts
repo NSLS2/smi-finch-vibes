@@ -9,7 +9,8 @@ import { TILED_CLIENT_LIKE_METHODS, type TiledClientLike } from '../runtime/clie
 import { useTiledApiClientOptional } from '../runtime/TiledApiProvider';
 import type { TiledRequestOptions } from '../types/requestOptions';
 import { TiledEndpointUnavailableError } from './errors';
-import { INJECTED_CLIENT_SCOPE, type TiledQueryScope } from './queryKeys';
+import { injectedClientScope } from '@/api/shared/queryKeys';
+import type { TiledQueryScope } from './queryKeys';
 
 export interface TiledClientResolution {
     /**
@@ -144,7 +145,7 @@ function clientScope(client: TiledClientLike): TiledQueryScope {
         typeof client.getInitialPath === 'function' ? client.getInitialPath() : undefined;
 
     return {
-        baseUrl: baseUrl || INJECTED_CLIENT_SCOPE,
+        baseUrl: baseUrl || injectedClientScope(client),
         initialPath: initialPath ?? '',
     };
 }

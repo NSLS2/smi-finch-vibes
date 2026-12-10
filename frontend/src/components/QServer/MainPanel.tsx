@@ -24,10 +24,14 @@ export default function MainPanel({
                             aria-controls={`${id}-panel-${i}`} aria-selected={tabs.active === i}
                             tabIndex={tabs.active === i ? 0 : -1} onClick={() => tabs.select(i)}
                             onKeyDown={(event) => {
-                                const next = { ArrowRight: (i + 1) % panels.length,
-                                    ArrowLeft: (i + panels.length - 1) % panels.length,
-                                    Home: 0, End: panels.length - 1 }[event.key];
-                                if (next === undefined) return;
+                                let next: number;
+                                switch (event.key) {
+                                    case 'ArrowRight': next = (i + 1) % panels.length; break;
+                                    case 'ArrowLeft': next = (i + panels.length - 1) % panels.length; break;
+                                    case 'Home': next = 0; break;
+                                    case 'End': next = panels.length - 1; break;
+                                    default: return;
+                                }
                                 event.preventDefault();
                                 tabs.select(next);
                                 document.getElementById(`${id}-tab-${next}`)?.focus();

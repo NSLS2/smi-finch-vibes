@@ -37,13 +37,25 @@ export interface FinchQueryScope {
 }
 
 /**
- * Stand-in `baseUrl` for a client injected through a provider.
+ * Prefix of the stand-in `baseUrl` for a client injected through a provider.
  *
  * An injected client is the caller's explicit choice and is never redirected, so there is no
  * configured URL to key on — but entries still have to be separated from the default client's. Used
  * only when the injected client does not expose a `getBaseUrl()`; a test double usually does not.
  */
 export const INJECTED_CLIENT_SCOPE = 'client:injected' as const;
+
+const clientScopes = new WeakMap<object, string>();
+let nextClientId = 0;
+
+export function injectedClientScope(client: object): string {
+    let scope = clientScopes.get(client);
+    if (!scope) {
+        scope = `${INJECTED_CLIENT_SCOPE}:${++nextClientId}`;
+        clientScopes.set(client, scope);
+    }
+    return scope;
+}
 
 /** A key built to the shape above. */
 export type FinchQueryKey<

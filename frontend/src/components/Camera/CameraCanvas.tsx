@@ -106,7 +106,7 @@ export default function CameraCanvas(props: CameraCanvasProps) {
             <div className="flex items-center justify-center gap-2">
                 <button
                     onClick={startWebSocket}
-                    disabled={isAcquiring}
+                    disabled={isAcquiring || props.paused}
                     title="Start acquisition"
                     className="opacity-90 flex items-center gap-2 px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white text-sm font-medium rounded shadow-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-sky-500"
                 >

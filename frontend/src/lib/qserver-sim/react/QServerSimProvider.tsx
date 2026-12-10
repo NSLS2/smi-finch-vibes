@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { useSimulatorLifecycle } from '../../useSimulatorLifecycle';
 import type { QServerSim } from '../core/QServerSim';
 import { QServerSimContext } from './QServerSimContext';
 
@@ -18,10 +19,7 @@ export interface QServerSimProviderProps {
  * through a client supplied by `QServerApiProvider`. `withQServerSim` wires both in one step.
  */
 export function QServerSimProvider({ sim, children }: QServerSimProviderProps) {
-    useEffect(() => {
-        sim.start();
-        return () => sim.stop();
-    }, [sim]);
+    useSimulatorLifecycle(sim);
 
     return <QServerSimContext.Provider value={sim}>{children}</QServerSimContext.Provider>;
 }

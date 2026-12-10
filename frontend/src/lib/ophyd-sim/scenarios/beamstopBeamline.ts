@@ -14,7 +14,16 @@ import {
 import rawSimDetectorConfig from './simDetector.json';
 
 /** The detector defined in `simDetector.json` (prefix '13SIM1'). */
-export const simDetectorConfig = rawSimDetectorConfig as DetectorConfig;
+const config = rawSimDetectorConfig as DetectorConfig;
+const assetUrl = (file: string) => import.meta.env.BASE_URL + file;
+export const simDetectorConfig: DetectorConfig = {
+    ...config,
+    image: {
+        ...config.image,
+        files: rawSimDetectorConfig.image.files.map(assetUrl),
+        overlays: rawSimDetectorConfig.image.overlays.map(overlay => ({ ...overlay, file: assetUrl(overlay.file) })),
+    },
+};
 
 /**
  * Beamstop scenario backing the <Beamstop /> feature. Provides the exact PV

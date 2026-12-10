@@ -8,7 +8,8 @@ import { normalizeQServerBaseUrl } from '../client/urlUtils';
 import type { QServerEndpoints } from '../types/clientSurface';
 import type { QServerRequestOptions } from '../types/common';
 import { QServerEndpointUnavailableError } from './errors';
-import { INJECTED_CLIENT_SCOPE, type QServerQueryScope } from './queryKeys';
+import { injectedClientScope } from '@/api/shared/queryKeys';
+import type { QServerQueryScope } from './queryKeys';
 
 /**
  * Operations in `QServerEndpoints` but not in `QServerClientLike`.
@@ -174,7 +175,7 @@ function injectedScope(client: QServerClientLike): string {
     const candidate = client as { getBaseUrl?: () => string };
     return typeof candidate.getBaseUrl === 'function'
         ? normalizeQServerBaseUrl(candidate.getBaseUrl())
-        : INJECTED_CLIENT_SCOPE;
+        : injectedClientScope(client);
 }
 
 /**
