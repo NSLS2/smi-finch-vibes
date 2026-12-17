@@ -14,9 +14,10 @@ To view components in your browser and see documentation check out our growing [
 > ```bash
 > npm create vite@8 my-app -- --template react-ts
 > cd my-app
-> npm install
+> npm install react@^18 react-dom@^18
+> npm install -D @types/react@^18 @types/react-dom@^18
 > ```
-> This creates a project pinned to React 18. Then follow the steps below.
+> The Vite template defaults to React 19; these commands switch it to React 18. Then follow the steps below.
 
 Once you have your own React app setup, install finch in the root project directory with:
 ```
@@ -25,7 +26,7 @@ npm install @blueskyproject/finch
 
 You will also need the following peer dependencies if not already installed:
 ```
-npm install react@^18 react-dom@^18 react-router^7 @tanstack/react-query
+npm install react@^18 react-dom@^18 react-router@^7 @tanstack/react-query
 ```
 
 Note Finch only supports React V16-18.

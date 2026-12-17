@@ -88,30 +88,30 @@ export default function TiledMultiScatterPlot({
             )}
         >
             {popupMessage ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-90 z-10">
+                <div className="absolute inset-0 flex items-center justify-center bg-white/90 z-10">
                     <p className="text-red-500">{popupMessage}</p>
                 </div>
             ) : (
                 <>
                     {isLoading && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10">
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/75 z-10">
                             <p className="text-slate-500">Loading data...</p>
                         </div>
                     )}
                     {errors.length > 0 && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10">
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/75 z-10">
                             <p className="text-red-500">Error loading data: {errors[0]}</p>
                         </div>
                     )}
                     {paths.every((p) => p === null) && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10">
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/75 z-10">
                             <p className="text-slate-500">
                                 No data paths provided - waiting for paths
                             </p>
                         </div>
                     )}
                     {availableColumns && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white bg-opacity-90 z-10 gap-2 p-4">
+                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/90 z-10 gap-2 p-4">
                             <p className="text-amber-600 font-medium text-sm">
                                 Column not found — <span className="font-mono">x="{xName}"</span> /{' '}
                                 <span className="font-mono">y="{yName}"</span>. Check your axis
