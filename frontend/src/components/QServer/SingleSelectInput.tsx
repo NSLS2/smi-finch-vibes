@@ -78,10 +78,10 @@ export default function SingleSelectInput({
                 style={{ maxWidth: '500px', height: 'fit-content' }}
                 delayShow={400}
             />
-            <div className={` flex rounded p-2 hover:cursor-pointer`} onClick={handleInputClick}>
+            <div className={` flex rounded-sm p-2 hover:cursor-pointer`} onClick={handleInputClick}>
                 <div className="w-10/12 flex justify-center">
                     <p
-                        className={`${value.length === 0 ? '' : 'px-2 py-1'} w-fit bg-[#DCEAF1] text-sky-900 rounded`}
+                        className={`${value.length === 0 ? '' : 'px-2 py-1'} w-fit bg-[#DCEAF1] text-sky-900 rounded-sm`}
                     >
                         {value}
                     </p>
@@ -91,7 +91,7 @@ export default function SingleSelectInput({
                 </div>
             </div>
             {dropdownVisible && (
-                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded mt-1 max-h-40 overflow-auto">
+                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded-sm mt-1 max-h-40 overflow-auto">
                     {availableItems
                         .filter((item) => item.toLowerCase().includes(inputValue.toLowerCase()))
                         .map((item) => (

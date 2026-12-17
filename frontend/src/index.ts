@@ -20,7 +20,9 @@ export type { ColormapDef } from './components/ColormapPicker/colormaps';
 
 // re-export the NPM Tiled component and its props type so its available natively in finch
 export { default as TiledLookup } from './components/Tiled/Tiled';
+export { default as TiledFinder } from './components/Tiled/Tiled';
 export type { TiledProps } from './components/Tiled/Tiled';
+export type { TiledProps as TiledFinderProps } from './components/Tiled/Tiled';
 
 export { default as TiledHeatmapSelector } from './features/TiledHeatmapSelector';
 export type { TiledHeatmapSelectorProps } from './features/TiledHeatmapSelector';

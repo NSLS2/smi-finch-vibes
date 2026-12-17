@@ -23,9 +23,12 @@ export default defineConfig(({ mode }) => {
   const httpsConfig = env.VITE_HTTPS_CERT && env.VITE_HTTPS_KEY ? {
     cert: fs.readFileSync(env.VITE_HTTPS_CERT.trim()),
     key: fs.readFileSync(env.VITE_HTTPS_KEY.trim()),
-  } : {};
+  } : undefined;
 
   return {
+    legacy: {
+      inconsistentCjsInterop: true,
+    },
     define: {
       'import.meta.env.VITE_QSERVER_REST': JSON.stringify(qserverRest),
       'import.meta.env.VITE_QSERVER_WS': JSON.stringify(qserverWs),

@@ -122,7 +122,7 @@ export default function TiledMultiScatterPlot({
                                 {availableColumns.map((col) => (
                                     <span
                                         key={col}
-                                        className="bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs font-mono text-slate-700"
+                                        className="bg-slate-100 border border-slate-300 rounded-sm px-2 py-0.5 text-xs font-mono text-slate-700"
                                     >
                                         {col}
                                     </span>

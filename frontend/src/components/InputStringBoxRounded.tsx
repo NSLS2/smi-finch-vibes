@@ -72,7 +72,7 @@ export default function InputStringBoxRounded({
                 delayShow={400}
             />
             <input
-                className={`w-full rounded-b-lg outline-none h-8 text-lg pl-2 my-1 text-center ${showWarning ? 'border-red-500' : ''}`}
+                className={`w-full rounded-b-lg outline-hidden h-8 text-lg pl-2 my-1 text-center ${showWarning ? 'border-red-500' : ''}`}
                 type="text"
                 value={inputValue}
                 onChange={handleChange}

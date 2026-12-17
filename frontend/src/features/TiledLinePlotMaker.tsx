@@ -111,7 +111,7 @@ export default function TiledLinePlotMaker({
                                 value={plotTitle}
                                 onChange={(e) => setPlotTitle(e.target.value)}
                                 placeholder="Plot title"
-                                className="border border-gray-300 rounded px-2 py-0.5 flex-1"
+                                className="border border-gray-300 rounded-sm px-2 py-0.5 flex-1"
                             />
                         </label>
                         <label className="flex items-center gap-2">
@@ -121,7 +121,7 @@ export default function TiledLinePlotMaker({
                                 value={xAxis}
                                 onChange={(e) => setXAxis(e.target.value)}
                                 placeholder="Column name"
-                                className="border border-gray-300 rounded px-2 py-0.5 flex-1"
+                                className="border border-gray-300 rounded-sm px-2 py-0.5 flex-1"
                                 data-tooltip-id="axis-input-tooltip"
                                 data-tooltip-content="The column name from the Tiled tabular data to plot on the X axis. An exact string match is required."
                             />
@@ -133,7 +133,7 @@ export default function TiledLinePlotMaker({
                                 value={yAxis}
                                 onChange={(e) => setYAxis(e.target.value)}
                                 placeholder="Column name"
-                                className="border border-gray-300 rounded px-2 py-0.5 flex-1"
+                                className="border border-gray-300 rounded-sm px-2 py-0.5 flex-1"
                                 data-tooltip-id="axis-input-tooltip"
                                 data-tooltip-content="The column name from the Tiled tabular data to plot on the Y axis. An exact string match is required."
                             />
@@ -300,7 +300,7 @@ export default function TiledLinePlotMaker({
                                                         [id]: e.target.value,
                                                     }))
                                                 }
-                                                className="w-24 shrink-0 border border-gray-300 rounded px-1 py-0.5 text-sm text-slate-800"
+                                                className="w-24 shrink-0 border border-gray-300 rounded-sm px-1 py-0.5 text-sm text-slate-800"
                                             />
                                         </li>
                                     );

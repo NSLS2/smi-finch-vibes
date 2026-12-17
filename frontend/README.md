@@ -12,7 +12,7 @@ To view components in your browser and see documentation check out our growing [
 
 > **New project?** Scaffold a Vite + React 18 + TypeScript app first:
 > ```bash
-> npm create vite@5 my-app -- --template react-ts
+> npm create vite@8 my-app -- --template react-ts
 > cd my-app
 > npm install
 > ```
@@ -108,6 +108,7 @@ VITE_API_TILED_API_KEY=a-really-long-key
 `HubAppLayout` provides a full app shell with a sidebar, header, and routed content area. Define your pages as components and pass them as a `routes` array.
 
 Icons are optional but recommended for the sidebar. [Phosphor Icons](https://phosphoricons.com/) are recommended for consistency with other Finch components.
+`TiledFinder` is also available as an alias for `TiledLookup`, using this fork's existing Tiled viewer and props.
 ```
 npm install @phosphor-icons/react
 ```
