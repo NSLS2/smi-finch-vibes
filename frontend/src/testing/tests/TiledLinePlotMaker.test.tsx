@@ -32,14 +32,16 @@ vi.mock('react-tooltip', () => ({
     Tooltip: () => <div data-testid="tooltip" />,
 }));
 
-vi.mock('@blueskyproject/tiled', () => ({
-    getSearchResults: vi.fn(() => Promise.resolve(null)),
+vi.mock('@blueskyproject/finch', () => ({
+    TiledAPI: { getTiledSearch: vi.fn(() => Promise.resolve(null)) },
+    useOptionalFinchConfig: () => ({ tiledApiKey: 'test-key' }),
 }));
 
 // ── Imports (after mocks) ──────────────────────────────────────────────────────
 
-import { getSearchResults } from '@blueskyproject/tiled';
+import { TiledAPI } from '@blueskyproject/finch';
 import TiledLinePlotMaker from '../../features/TiledLinePlotMaker';
+const getSearchResults = TiledAPI.getTiledSearch;
 
 // Builds a minimal search result with one run item.
 function makeSearchResult(id: string, sample?: string) {
@@ -135,6 +137,21 @@ describe('TiledLinePlotMaker', () => {
                 expect.any(Error),
             );
         });
+        expect(screen.getByRole('alert')).toHaveTextContent('Unable to load runs');
         errorSpy.mockRestore();
+    });
+
+    it('preserves the SMI path, credentials and server ordering with the new client', async () => {
+        vi.mocked(getSearchResults).mockResolvedValue(makeSearchResult('run-abc-123'));
+        render(<TiledLinePlotMaker tiledBaseUrl="https://tiled.example/api/v1" initialPath="smi/migration" />);
+        fireEvent.click(await screen.findByText(/run-abc-123/));
+        expect(getSearchResults).toHaveBeenCalledWith(
+            '',
+            { searchFilters: { specs: { include: ['BlueskyRun'], exclude: [] } } },
+            { baseUrl: 'https://tiled.example/api/v1', initialPath: 'smi/migration', apiKey: 'test-key' },
+        );
+        expect(screen.getByTestId('multi-scatter-plot')).toHaveAttribute(
+            'data-runids', JSON.stringify(['smi/migration/run-abc-123']),
+        );
     });
 });

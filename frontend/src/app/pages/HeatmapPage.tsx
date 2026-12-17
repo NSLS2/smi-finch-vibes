@@ -1,11 +1,20 @@
-import { TiledHeatmapSelector } from 'react-vite-library';
-import { useTiledApiUrls } from '@/utils/apiUtils';
+import { useState } from 'react';
+import { TiledFinder, PlotlyHeatmapTiled } from '@blueskyproject/finch';
+
 export default function HeatmapPage() {
-    const { httpBaseUrl } = useTiledApiUrls();
+    const [selectedUrl, setSelectedUrl] = useState('');
     return (
         <section className="w-full">
-
-            <TiledHeatmapSelector tiledBaseUrl={httpBaseUrl} />
+            <section className="flex flex-wrap justify-around gap-4">
+                <TiledFinder
+                    initialPath="smi/migration"
+                    reverseSort={false}
+                    size="medium"
+                    pageLimit={30}
+                    onSelectCallback={(links) => setSelectedUrl(links.self)}
+                />
+                <PlotlyHeatmapTiled url={selectedUrl} />
+            </section>
         </section>
     );
 }

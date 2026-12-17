@@ -1,5 +1,32 @@
 
-# finch
+# SMI Finch Vibes
+
+This frontend is a private application consuming `@blueskyproject/finch@0.1.13`
+from npm, with React and React DOM 18.3.1. Its own package version is not the
+installed Finch version.
+
+```bash
+npm ci
+npm run dev
+npm run build:app
+```
+
+The app uses the published Finch configuration provider, layout, Tiled finder,
+heatmap and plotting components. The local Plot Maker remains an SMI customization:
+it retains the `VITE_XAS_SCATTER_X` / `VITE_XAS_SCATTER_Y` defaults, server ordering
+and `smi/migration` paths, but uses Finch's new `TiledAPI` client. Existing `VITE_*`
+service configuration is still passed to Finch.
+
+Finch's stylesheet is loaded in a separate CSS layer so the application's Tailwind 4
+utilities can override it. The older copied components and their Tiled 0.0.30
+dependency remain for compatibility and tests; the app's Finch dependency uses
+Tiled viewer 0.0.34. They are not a second published Finch package.
+
+To update Finch in future, update the npm dependency and lockfile, rather than
+changing this application's version or copying upstream source files. Keep React
+18 until compatibility with React 19 has been confirmed.
+
+## Original Finch library usage reference
 
   ![finch_icon](https://github.com/user-attachments/assets/bf17cfe1-5df5-4fcd-8c4d-3a99982ce2fe)  
   

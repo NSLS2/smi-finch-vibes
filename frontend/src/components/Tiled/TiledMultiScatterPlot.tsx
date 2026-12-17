@@ -1,9 +1,9 @@
 import { cn } from '@/lib/utils';
 import { useQueries } from '@tanstack/react-query';
-import PlotlyScatter from '../PlotlyScatter';
+import { PlotlyScatter, TiledAPI } from '@blueskyproject/finch';
 import { PlotData } from 'plotly.js';
 
-import { getTableDataAsJson } from '@blueskyproject/tiled';
+import { useTiledApiUrls } from '@/utils/apiUtils';
 import { TiledPlotlyTrace } from './types/tiledPlotTypes';
 
 type TiledMultiScatterPlotProps = {
@@ -41,10 +41,14 @@ export default function TiledMultiScatterPlot({
     traceNames,
     popupMessage,
 }: TiledMultiScatterPlotProps) {
+    const { httpBaseUrl, apiKey } = useTiledApiUrls();
+    const baseUrl = tiledBaseUrl ?? httpBaseUrl;
     const results = useQueries({
         queries: paths.map((path) => ({
-            queryKey: ['tiled', 'table', path ?? ''],
-            queryFn: () => getTableDataAsJson(path!, partition, tiledBaseUrl),
+            queryKey: ['tiled', 'table', baseUrl, apiKey, path ?? '', partition],
+            queryFn: ({ signal }) => TiledAPI.getTiledTablePartitionAsJSON(path!, {
+                partition, baseUrl, apiKey: apiKey ?? undefined, signal, pathMode: 'absolute',
+            }),
             enabled: path !== null,
         })),
     });

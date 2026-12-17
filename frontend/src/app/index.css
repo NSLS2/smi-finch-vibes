@@ -12,6 +12,8 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 } */
+@layer theme, base, finch, components, utilities;
+@import '@blueskyproject/finch/style.css' layer(finch);
 @import 'tailwindcss';
 @config '../../tailwind.config.js';
 

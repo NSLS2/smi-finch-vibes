@@ -1,5 +1,4 @@
 import './App.css';
-import '@blueskyproject/tiled/style.css';
 
 import { FinchConfigProvider } from './FinchConfigProvider';
 import TiledDataPage from './pages/TiledDataPage';
@@ -7,13 +6,10 @@ import TiledPlotMakerPage from './pages/TiledPlotMakerPage';
 import HeatmapPage from './pages/HeatmapPage';
 import Documentation from './pages/Documentation';
 
-import HubAppLayout from '@/components/HubAppLayout';
-
-import { RouteItem } from '@/types/navigationRouterTypes';
+import { FinchAppLayout, type RouteItem } from '@blueskyproject/finch';
 
 import { ChartLine, Table, ChartScatter, Question } from '@phosphor-icons/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import bnlLogo from './images/bnl_logo.png';
 const queryClient = new QueryClient();
 
 function App() {
@@ -57,8 +53,9 @@ function App() {
             }}
         >
             <QueryClientProvider client={queryClient}>
-                <HubAppLayout
+                <FinchAppLayout
                     routes={routes}
+                    showPageTitle={false}
                     headerTitle="SMI Finch Vibes"
                     headerLogoUrl={'/images/bnlLogoCube.png'}
                 />
