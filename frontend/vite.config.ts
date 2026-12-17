@@ -93,6 +93,8 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: 'jsdom',
+      // Let Vitest intercept Finch's imports, including react-plotly.js.
+      server: { deps: { inline: ['@blueskyproject/finch'] } },
       setupFiles: ['./src/testing/setup.ts'],
       globals: true,
     },

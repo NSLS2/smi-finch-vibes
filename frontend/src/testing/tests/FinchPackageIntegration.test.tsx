@@ -5,6 +5,8 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { PlotlyScatterProps } from '@blueskyproject/finch';
 
+// Finch imports the browser-only Plotly renderer while loading its API client.
+vi.mock('react-plotly.js', () => ({ default: () => null }));
 vi.mock('@blueskyproject/finch', async (importOriginal) => {
     const finch = await importOriginal<typeof import('@blueskyproject/finch')>();
     return {
