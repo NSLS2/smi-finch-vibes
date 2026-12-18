@@ -1,19 +1,21 @@
 import { useState } from 'react';
-import { TiledFinder, PlotlyHeatmapTiled } from '@blueskyproject/finch';
+import { TiledFinder } from '@blueskyproject/finch';
+import TiledImageHeatmap from '@/features/TiledImageHeatmap';
 
 export default function HeatmapPage() {
-    const [selectedUrl, setSelectedUrl] = useState('');
+    const [selectedPath, setSelectedPath] = useState<string | null>(null);
     return (
         <section className="w-full">
             <section className="flex flex-wrap justify-around gap-4">
                 <TiledFinder
                     initialPath="smi/migration"
+                    oidcRedirectUrl={`${window.location.origin}/tiled-callback.html`}
                     reverseSort={false}
                     size="medium"
                     pageLimit={30}
-                    onSelectCallback={(links) => setSelectedUrl(links.self)}
+                    onSelectCallback={(item) => setSelectedPath([...item.ancestors, item.id].join('/'))}
                 />
-                <PlotlyHeatmapTiled url={selectedUrl} />
+                <TiledImageHeatmap key={selectedPath} path={selectedPath} />
             </section>
         </section>
     );

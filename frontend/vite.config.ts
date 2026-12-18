@@ -7,6 +7,7 @@ import { defineConfig, loadEnv } from "vite";
 import dts from "vite-plugin-dts";
 import tsConfigPaths from "vite-tsconfig-paths";
 import * as packageJson from "./package.json";
+import tiledBrowserAuth from "./vite/tiledBrowserAuth";
 /// <reference types="vitest" />
 
 
@@ -35,6 +36,7 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_CAMERA_WS': JSON.stringify(cameraWs),
     },
     plugins: [
+      tiledBrowserAuth(),
       react(),
       tsConfigPaths(),
       dts({
@@ -94,7 +96,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'jsdom',
       // Let Vitest intercept Finch's imports, including react-plotly.js.
-      server: { deps: { inline: ['@blueskyproject/finch'] } },
+      server: { deps: { inline: ['@blueskyproject/finch', '@blueskyproject/tiled'] } },
       setupFiles: ['./src/testing/setup.ts'],
       globals: true,
     },

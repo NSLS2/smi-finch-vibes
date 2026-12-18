@@ -26,6 +26,67 @@ To update Finch in future, update the npm dependency and lockfile, rather than
 changing this application's version or copying upstream source files. Keep React
 18 until compatibility with React 19 has been confirmed.
 
+## Tiled browser login compatibility
+
+The Tiled viewer bundled with Finch 0.1.13 opens `auth_endpoint` for external
+login. NSLS-II's provider named `pam` is external Microsoft authentication:
+its `auth_endpoint` is a device-code POST endpoint, not a browser login URL.
+
+[The temporary Vite plugin](vite/tiledBrowserAuth.ts) prefers the advertised
+`authorize_endpoint`, falling back to `auth_endpoint` for older servers. It
+patches the compiled viewer during production builds and tests, failing loudly
+if an expected expression no longer matches. It does not patch Vite's dev
+server or require a runtime proxy. Review it whenever updating the dependency,
+and remove the corresponding workarounds once upstream fixes are published.
+
+The same guarded plugin fixes the viewer's navigation regression with
+`initialPath`: paths built from node ancestors and pagination links are already
+absolute. Navigation, table and array previews explicitly use absolute path mode
+instead of prepending `smi/migration` again. Root listing remains relative.
+The table preview parser also accepts RFC 7464 record separators, while keeping
+support for newline-delimited JSON.
+
+Both Data and Heatmap supply `/tiled-callback.html` on the app's origin as
+`oidcRedirectUrl`. The static callback loads no scripts or external resources.
+Tiled must return access and refresh tokens in its callback query for the
+existing viewer to finish login; an authorization code alone is not enough.
+The viewer reads the tokens from the same-origin popup and closes it.
+No client secret belongs in this frontend.
+
+Plot Maker reads the viewer's saved session at request time for run lists,
+stream discovery and table data. It sends that session only to the configured
+Tiled base URL; explicit API keys retain precedence and URL overrides do not
+inherit the session.
+Primary tables are discovered under both `run/primary/internal` and the current
+`run/streams/primary/internal` layout.
+
+The Heatmap page uses Finch's authenticated metadata and array APIs, not raw
+fetches of the absolute links advertised by Tiled. Selected node paths are
+resolved against the configured base URL, including a local proxy during
+testing. Select a numeric detector array such as `streams/primary/pil2M_image`,
+not the `internal` table. Frame controls select the leading dimensions of
+image stacks; previews use the client's downsampling with a 1 MB raw-data
+budget and JSON values instead of assuming every detector uses 32-bit integers.
+
+After deploying, verify PAM login from both pages, popup closure, and access
+to protected SMI data. The automated login tests mock the identity provider;
+they do not verify the live Microsoft/Tiled configuration or token renewal.
+
+### Production deployment
+
+The frontend image workflow builds the `prod` Containerfile stage with
+`VITE_TILED_API_URL=https://tiled.nsls2.bnl.gov/api/v1`. The Ansible Finch role
+already supplies this same build argument when building locally.
+Vite embeds this value at build time; setting it on a running container does
+not change the static app.
+
+The deployed app connects directly to Tiled over HTTPS. The production image
+includes the patched JavaScript and `tiled-callback.html`; its callback uses
+the deployed app's own origin. No localhost URL or development proxy is needed.
+Tiled must allow the deployed app's origin for cross-origin API requests.
+Validate login with the production image, not `npm run dev`, which intentionally
+does not apply these compatibility patches.
+
 ## Original Finch library usage reference
 
   ![finch_icon](https://github.com/user-attachments/assets/bf17cfe1-5df5-4fcd-8c4d-3a99982ce2fe)  

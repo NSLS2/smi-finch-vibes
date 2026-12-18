@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { TiledAPI } from '@blueskyproject/finch';
+import { getTiledAuthOptions } from '@/api/tiled/session';
 import { useTiledApiUrls } from 'src/utils/apiUtils';
 
 type UseTiledWriterMultiScatterPlotReturn = {
@@ -27,10 +28,21 @@ export const useTiledWriterMultiScatterPlot = (
 
     const primaryQueries = useQueries({
         queries: blueskyRunIds.map((id) => ({
-            queryKey: ['tiled', 'searchById', baseUrl, apiKey, { path: `${id}/primary` }],
-            queryFn: ({ signal }) => TiledAPI.getTiledSearch(`${id}/primary`, undefined, {
-                baseUrl, apiKey, signal, pathMode: 'absolute',
-            }),
+            queryKey: ['tiled', 'primaryTable', baseUrl, apiKey, id],
+            queryFn: async ({ signal }) => {
+                const requestOptions: TiledAPI.TiledRequestOptions = {
+                    baseUrl, signal, pathMode: 'absolute',
+                    ...getTiledAuthOptions(baseUrl, httpBaseUrl, rawApiKey),
+                };
+                const run = await TiledAPI.getTiledSearch(id, undefined, requestOptions);
+                const streamRoot = run.data.some((item) => item.id === 'streams') ? `${id}/streams` : id;
+                const primaryPath = `${streamRoot}/primary`;
+                const primary = await TiledAPI.getTiledSearch(primaryPath, undefined, requestOptions);
+                if (!primary.data.some((item) => item.id === 'internal')) {
+                    throw new Error(`No internal table found in primary stream for run ${id}`);
+                }
+                return `${primaryPath}/internal`;
+            },
             enabled: !!id?.trim(),
             retry: false,
         })),
@@ -38,10 +50,7 @@ export const useTiledWriterMultiScatterPlot = (
 
     const tiledPaths = useMemo(
         () =>
-            blueskyRunIds.map((id, i) => {
-                const primaryFound = primaryQueries[i]?.isSuccess && !!primaryQueries[i]?.data;
-                return primaryFound ? `${id}/primary/internal` : null;
-            }),
+            blueskyRunIds.map((_, i) => primaryQueries[i]?.data ?? null),
         [blueskyRunIds, primaryQueries],
     );
 

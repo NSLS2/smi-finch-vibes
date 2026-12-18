@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import TiledWriterMultiScatterPlot from '@/components/Tiled/TiledWriterMultiScatterPlot';
 import { TiledAPI } from '@blueskyproject/finch';
+import { getTiledAuthOptions } from '@/api/tiled/session';
 import { useTiledApiUrls } from '@/utils/apiUtils';
 import { Shuffle, Sliders, PaintBrush } from '@phosphor-icons/react';
 import { Tooltip } from 'react-tooltip';
@@ -80,7 +81,7 @@ export default function TiledLinePlotMaker({
                 const results = await TiledAPI.getTiledSearch('', searchConfig, {
                     initialPath,
                     baseUrl,
-                    apiKey: apiKey ?? undefined,
+                    ...getTiledAuthOptions(baseUrl, httpBaseUrl, apiKey),
                 });
                 if (active) setSearchResults(results);
             } catch (error) {
@@ -90,7 +91,7 @@ export default function TiledLinePlotMaker({
         };
         fetchData();
         return () => { active = false; };
-    }, [initialPath, baseUrl, apiKey]);
+    }, [initialPath, baseUrl, httpBaseUrl, apiKey]);
     return (
         <article
             className={cn(

@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { useQueries } from '@tanstack/react-query';
 import { PlotlyScatter, TiledAPI } from '@blueskyproject/finch';
+import { getTiledAuthOptions } from '@/api/tiled/session';
 import { PlotData } from 'plotly.js';
 
 import { useTiledApiUrls } from '@/utils/apiUtils';
@@ -47,7 +48,8 @@ export default function TiledMultiScatterPlot({
         queries: paths.map((path) => ({
             queryKey: ['tiled', 'table', baseUrl, apiKey, path ?? '', partition],
             queryFn: ({ signal }) => TiledAPI.getTiledTablePartitionAsJSON(path!, {
-                partition, baseUrl, apiKey: apiKey ?? undefined, signal, pathMode: 'absolute',
+                partition, baseUrl, signal, pathMode: 'absolute',
+                ...getTiledAuthOptions(baseUrl, httpBaseUrl, apiKey),
             }),
             enabled: path !== null,
         })),
