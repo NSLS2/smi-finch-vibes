@@ -1,5 +1,7 @@
 import type { Plugin } from 'vite';
 
+const notifyTiledSession = 'queueMicrotask(() => window.dispatchEvent(new Event("finch:tiled-session-changed")))';
+
 function replaceExactly(code: string, pattern: RegExp, replacement: string, count: number) {
     if ([...code.matchAll(pattern)].length !== count) {
         throw new Error('Tiled compatibility workaround no longer matches. Review the installed Finch/viewer version.');
@@ -74,6 +76,17 @@ function patchFinchSessionRefresh(code: string) {
 // Temporary workarounds for tiled-viewer-react 0.0.34's login and absolute node paths.
 export function patchTiledBrowserAuth(code: string, id: string) {
     const modulePath = id.replaceAll('\\', '/').split('?')[0];
+    if (modulePath.endsWith('/@blueskyproject/finch/dist/api/tiled/client/tokenStorage.js')) {
+        return {
+            code: replaceExactly(
+                code,
+                /window\.localStorage\.(?:setItem\(r, e\.refreshToken\)|removeItem\(r\))/g,
+                `$&, ${notifyTiledSession}`,
+                2,
+            ),
+            map: null,
+        };
+    }
     if (modulePath.endsWith('/@blueskyproject/finch/dist/api/tiled/client/TiledApiClient.js')) {
         return patchFinchSessionRefresh(code);
     }
@@ -90,8 +103,21 @@ export function patchTiledBrowserAuth(code: string, id: string) {
     }
 
     let patched = code.replace(original, 'u = t.links.authorize_endpoint ?? t.links.auth_endpoint, l =');
+    // Notify after the complete synchronous login/logout write, not between token fields.
+    patched = replaceExactly(
+        patched,
+        /localStorage\.(?:setItem|removeItem)\("tiled(?:AccessToken|RefreshToken|ApiKey)"(?:, \w+)?\)/g,
+        `($&, ${notifyTiledSession})`,
+        code.includes('resolveTiledPath(t, r = {})') ? 8 : 10,
+    );
     // The older copied components still use viewer 0.0.30, which predates this path regression.
     if (code.includes('resolveTiledPath(t, r = {})')) {
+        patched = replaceExactly(
+            patched,
+            /Me && iy\(Me\.accessToken\), n && iy\(n\), t && kR\(t\);/g,
+            'iy(Me?.accessToken ?? null), n && iy(n), kR(t || null);',
+            1,
+        );
         patched = replaceExactly(
             patched,
             /pn\(\s*(ge|Me|lt),([\s\S]*?)\{ baseUrl: e, initialPath: a \}/g,
@@ -122,6 +148,7 @@ export default function tiledBrowserAuth(): Plugin {
     let isBuild = false;
     let patched = false;
     let refreshPatched = false;
+    let storagePatched = false;
     return {
         name: 'tiled-browser-auth',
         apply: (_config, { command, mode }) => command === 'build' || mode === 'test',
@@ -132,11 +159,13 @@ export default function tiledBrowserAuth(): Plugin {
         buildStart() {
             patched = false;
             refreshPatched = false;
+            storagePatched = false;
         },
         transform(code, id) {
             const result = patchTiledBrowserAuth(code, id);
             if (result) {
-                if (id.split('?')[0].endsWith('/TiledApiClient.js')) refreshPatched = true;
+                if (id.split('?')[0].endsWith('/tokenStorage.js')) storagePatched = true;
+                else if (id.split('?')[0].endsWith('/TiledApiClient.js')) refreshPatched = true;
                 else patched = true;
             }
             return result;
@@ -147,6 +176,9 @@ export default function tiledBrowserAuth(): Plugin {
             }
             if (isBuild && !error && !refreshPatched) {
                 this.error('Tiled session refresh guard did not find the Finch client module. Review the dependency and workaround.');
+            }
+            if (isBuild && !error && !storagePatched) {
+                this.error('Tiled session notifications did not find the Finch token storage module. Review the dependency and workaround.');
             }
         },
     };

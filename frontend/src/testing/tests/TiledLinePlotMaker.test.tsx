@@ -143,15 +143,22 @@ describe('TiledLinePlotMaker', () => {
 
     it('preserves the SMI path, credentials and server ordering with the new client', async () => {
         vi.mocked(getSearchResults).mockResolvedValue(makeSearchResult('run-abc-123'));
-        render(<TiledLinePlotMaker tiledBaseUrl="https://tiled.example/api/v1" initialPath="smi/migration" />);
+        const { unmount } = render(<TiledLinePlotMaker tiledBaseUrl="https://tiled.example/api/v1" initialPath="smi/migration" />);
         fireEvent.click(await screen.findByText(/run-abc-123/));
         expect(getSearchResults).toHaveBeenCalledWith(
             '',
             { searchFilters: { specs: { include: ['BlueskyRun'], exclude: [] } } },
-            { baseUrl: 'https://tiled.example/api/v1', initialPath: 'smi/migration', apiKey: 'test-key' },
+            {
+                baseUrl: 'https://tiled.example/api/v1',
+                initialPath: 'smi/migration',
+                apiKey: 'test-key',
+                signal: expect.any(AbortSignal),
+            },
         );
         expect(screen.getByTestId('multi-scatter-plot')).toHaveAttribute(
             'data-runids', JSON.stringify(['smi/migration/run-abc-123']),
         );
+        unmount();
+        expect(vi.mocked(getSearchResults).mock.calls[0][2]?.signal?.aborted).toBe(true);
     });
 });

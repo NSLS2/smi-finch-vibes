@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -8,9 +8,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 vi.mock('react-plotly.js', () => ({ default: () => null }));
 vi.mock('react-tooltip', () => ({ Tooltip: () => null }));
 
-import { FinchConfigProvider } from '@blueskyproject/finch';
+import { FinchConfigProvider, TiledAPI } from '@blueskyproject/finch';
 import TiledDataPage from '@/app/pages/TiledDataPage';
 import HeatmapPage from '@/app/pages/HeatmapPage';
+import TiledSessionBoundary from '@/app/TiledSessionBoundary';
 import tiledBrowserAuth, { patchTiledBrowserAuth } from '../../../vite/tiledBrowserAuth';
 
 const baseUrl = 'https://tiled.example/api/v1';
@@ -66,6 +67,7 @@ describe('Tiled browser login', () => {
             })),
             http.get(`${baseUrl}/search/*`, ({ request }) => {
                 if (!localStorage.getItem('tiledAccessToken')) {
+                    expect(request.headers.get('authorization')).toBeNull();
                     return HttpResponse.json({ detail: 'Authentication required' }, { status: 401 });
                 }
                 authenticatedRequests.push(request.headers.get('authorization') ?? '');
@@ -111,10 +113,12 @@ describe('Tiled browser login', () => {
         const open = vi.spyOn(window, 'open').mockReturnValue(window);
         const close = vi.spyOn(window, 'close').mockImplementation(() => {});
 
+        const queryClient = new QueryClient();
+        queryClient.setQueryData(['tiled', 'table', 'previous-session'], { protected: true });
         render(
             <FinchConfigProvider config={{ tiledApiUrl: baseUrl }}>
-                <QueryClientProvider client={new QueryClient()}>
-                    <Page />
+                <QueryClientProvider client={queryClient}>
+                    <TiledSessionBoundary><Page /></TiledSessionBoundary>
                 </QueryClientProvider>
             </FinchConfigProvider>,
         );
@@ -129,6 +133,7 @@ describe('Tiled browser login', () => {
         expect(close).toHaveBeenCalled();
         expect(localStorage.getItem('tiledAccessToken')).toBe('test-access');
         expect(localStorage.getItem('tiledRefreshToken')).toBe('test-refresh');
+        expect(queryClient.getQueryData(['tiled', 'table', 'previous-session'])).toBeUndefined();
         expect(authenticatedRequests).toContain('Bearer test-access');
 
         fireEvent.click(screen.getByText('authenticated-run'));
@@ -140,6 +145,9 @@ describe('Tiled browser login', () => {
             '/api/v1/search/smi/migration/authenticated-run',
             '/api/v1/search/smi/migration/authenticated-run/primary',
         ]);
+        await act(async () => { TiledAPI.clearGlobalTiledAuth(); });
+        expect(await screen.findByRole('button', { name: 'LOG IN WITH PAM' })).toBeVisible();
+        expect(screen.queryByText('123')).not.toBeInTheDocument();
     });
 
     it('fails loudly if the installed viewer no longer has one expected login expression', () => {

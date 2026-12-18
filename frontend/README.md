@@ -69,6 +69,12 @@ and account changes still reject the old request. Pending refreshes also
 preserve credentials already renewed by another client instead of overwriting
 or clearing them.
 Remove this patch once the upstream client provides equivalent protection.
+The app's shared session boundary cancels pending queries, clears its Tiled
+cache, and remounts pages on logout, account changes, or viewer API-key changes.
+This also clears local run lists, scan selections, and displayed plots.
+Token-storage notifications from the guarded plugin cover changes in the
+current tab; browser storage events cover other tabs. Access-token renewal
+with the same refresh token does not clear data or reset selections.
 Primary tables are discovered under both `run/primary/internal` and the current
 `run/streams/primary/internal` layout.
 

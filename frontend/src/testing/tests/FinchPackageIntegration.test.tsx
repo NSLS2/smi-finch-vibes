@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { delay, http, HttpResponse } from 'msw';
@@ -33,6 +33,7 @@ vi.mock('react-tooltip', () => ({ Tooltip: () => null }));
 import { FinchConfigProvider, TiledAPI } from '@blueskyproject/finch';
 import TiledLinePlotMaker from '@/features/TiledLinePlotMaker';
 import HeatmapPage from '@/app/pages/HeatmapPage';
+import TiledSessionBoundary from '@/app/TiledSessionBoundary';
 import { getTiledAuthOptions } from '@/api/tiled/session';
 
 const baseUrl = 'https://tiled.example/api/v1';
@@ -53,14 +54,82 @@ describe('authenticated heatmap integration', () => {
         localStorage.setItem('tiledAccessToken', 'test-access');
         localStorage.setItem('tiledRefreshToken', 'test-refresh');
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        return render(
+        const view = render(
             <FinchConfigProvider config={{ tiledApiUrl: proxyBaseUrl }}>
                 <QueryClientProvider client={client}>
-                    <HeatmapPage />
+                    <TiledSessionBoundary><HeatmapPage /></TiledSessionBoundary>
                 </QueryClientProvider>
             </FinchConfigProvider>,
         );
+        return { ...view, client };
     }
+
+    it.each(['logout', 'account switch', 'other tab', 'api key', 'renewal'])(
+        'isolates cached and displayed data across %s',
+        async (transition) => {
+            const metadata = vi.fn(() => HttpResponse.json({
+                data: {
+                    id: 'detector',
+                    attributes: {
+                        structure_family: 'array',
+                        structure: { shape: [1, 1], data_type: { kind: 'f', itemsize: 4 } },
+                    },
+                },
+            }));
+            server.use(
+                http.get(`${proxyBaseUrl}/metadata/${path}`, metadata),
+                http.get(`${proxyBaseUrl}/array/full/${path}`, () => HttpResponse.json([[42]])),
+            );
+            const { client } = renderHeatmap();
+            fireEvent.click(screen.getByText('Select detector'));
+            expect(await screen.findByTestId('heatmap-data')).toHaveTextContent('[[42]]');
+            client.setQueryData(['tiled', 'table', 'old-account'], { private: 'old data' });
+            await act(async () => {
+                if (transition === 'logout') TiledAPI.clearGlobalTiledAuth();
+                else if (transition === 'account switch' || transition === 'renewal') {
+                    TiledAPI.setGlobalTiledSession({
+                        accessToken: 'new-access',
+                        refreshToken: transition === 'renewal' ? 'test-refresh' : 'new-account-refresh',
+                    });
+                } else {
+                    if (transition === 'api key') localStorage.setItem('tiledApiKey', 'new-test-key');
+                    else localStorage.clear();
+                    window.dispatchEvent(new StorageEvent('storage', {
+                        key: transition === 'api key' ? 'tiledApiKey' : null,
+                        storageArea: localStorage,
+                    }));
+                }
+            });
+            if (transition === 'renewal') {
+                expect(screen.getByTestId('heatmap-data')).toHaveTextContent('[[42]]');
+                expect(client.getQueryData(['tiled', 'table', 'old-account'])).toBeDefined();
+            } else {
+                expect(screen.queryByTestId('heatmap-data')).not.toBeInTheDocument();
+                expect(screen.getByText(/Select a detector image/)).toBeInTheDocument();
+                expect(client.getQueryData(['tiled', 'table', 'old-account'])).toBeUndefined();
+            }
+            expect(metadata).toHaveBeenCalledOnce();
+        },
+    );
+
+    it('cancels old queries and ignores their late results after logout', async () => {
+        const { client } = renderHeatmap();
+        let finish = (_value: string) => {};
+        let signal: AbortSignal | undefined;
+        const oldQuery = client.fetchQuery({
+            queryKey: ['tiled', 'table', 'pending-old-account'],
+            queryFn: (context) => {
+                signal = context.signal;
+                return new Promise<string>((resolve) => { finish = resolve; });
+            },
+        });
+        const cancelled = expect(oldQuery).rejects.toThrow();
+        await act(async () => { TiledAPI.clearGlobalTiledAuth(); });
+        await cancelled;
+        expect(signal?.aborted).toBe(true);
+        await act(async () => { finish('old protected result'); });
+        expect(client.getQueryData(['tiled', 'table', 'pending-old-account'])).toBeUndefined();
+    });
 
     it.each([
         { shape: [2, 2], slice: '::1,::1', axis: 0, nextSlice: '' },
@@ -187,7 +256,7 @@ function renderPlotMaker(apiKey: string | undefined = 'test-key') {
     return render(
         <FinchConfigProvider config={{ tiledApiUrl: baseUrl, tiledApiKey: apiKey }}>
             <QueryClientProvider client={client}>
-                <TiledLinePlotMaker initialPath="smi/migration" />
+                <TiledSessionBoundary><TiledLinePlotMaker initialPath="smi/migration" /></TiledSessionBoundary>
             </QueryClientProvider>
         </FinchConfigProvider>,
     );
