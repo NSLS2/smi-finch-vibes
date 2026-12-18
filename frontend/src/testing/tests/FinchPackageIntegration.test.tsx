@@ -267,6 +267,98 @@ describe('published Finch integration', () => {
     });
 
     describe('Tiled session transport', () => {
+        it.each([
+            { transition: 'renewal', retryStatus: 200 },
+            { transition: 'renewal', retryStatus: 401 },
+            { transition: 'logout', retryStatus: 200 },
+            { transition: 'account switch', retryStatus: 200 },
+        ])('handles a late 401 after $transition (retry status $retryStatus)', async ({
+            transition, retryStatus,
+        }) => {
+            localStorage.setItem('tiledAccessToken', 'expired-access');
+            localStorage.setItem('tiledRefreshToken', 'test-refresh');
+            let releaseLateResponse = () => {};
+            let markLateRequestStarted = () => {};
+            const lateResponse = new Promise<void>((resolve) => { releaseLateResponse = resolve; });
+            const lateRequestStarted = new Promise<void>((resolve) => { markLateRequestStarted = resolve; });
+            const lateAuth: (string | null)[] = [];
+            const refresh = vi.fn(async () => {
+                await lateRequestStarted;
+                return HttpResponse.json({ access_token: 'renewed-access' });
+            });
+            server.use(
+                http.post(`${baseUrl}/auth/session/refresh`, refresh),
+                http.get(`${baseUrl}/search/:path`, async ({ request, params }) => {
+                    const auth = request.headers.get('authorization');
+                    if (params.path === 'late') {
+                        lateAuth.push(auth);
+                        if (auth === 'Bearer expired-access') {
+                            markLateRequestStarted();
+                            await lateResponse;
+                        } else if (retryStatus === 401) {
+                            return HttpResponse.json({ detail: 'Still unauthorized' }, { status: 401 });
+                        }
+                    }
+                    return auth === 'Bearer expired-access'
+                        ? HttpResponse.json({ detail: 'Expired token' }, { status: 401 })
+                        : HttpResponse.json({ data: [], links: {}, meta: { count: 0 }, error: null });
+                }),
+            );
+            const options = { baseUrl, ...getTiledAuthOptions(baseUrl, baseUrl, null) };
+            const first = TiledAPI.getTiledSearch('first', undefined, options);
+            const late = TiledAPI.getTiledSearch('late', undefined, options);
+            const outcome = transition === 'renewal' && retryStatus === 200
+                ? expect(late).resolves.toMatchObject({ data: [] })
+                : expect(late).rejects.toThrow();
+            try {
+                await first;
+                if (transition === 'logout') localStorage.clear();
+                if (transition === 'account switch') {
+                    localStorage.setItem('tiledAccessToken', 'other-user-access');
+                    localStorage.setItem('tiledRefreshToken', 'other-user-refresh');
+                }
+            } finally {
+                releaseLateResponse();
+            }
+            await outcome;
+            expect(lateAuth).toEqual(transition === 'renewal'
+                ? ['Bearer expired-access', 'Bearer renewed-access']
+                : ['Bearer expired-access']);
+            expect(refresh).toHaveBeenCalledOnce();
+        });
+
+        it('uses the latest same-session token when a queued retry is dispatched', async () => {
+            localStorage.setItem('tiledAccessToken', 'expired-access');
+            localStorage.setItem('tiledRefreshToken', 'test-refresh');
+            const auth: (string | null)[] = [];
+            server.use(
+                http.post(`${baseUrl}/auth/session/refresh`, () =>
+                    HttpResponse.json({ access_token: 'renewed-access' }),
+                ),
+                http.get(`${baseUrl}/search/`, ({ request }) => {
+                    const authorization = request.headers.get('authorization');
+                    auth.push(authorization);
+                    return authorization === 'Bearer newest-access'
+                        ? HttpResponse.json({ data: [], links: {}, meta: { count: 0 }, error: null })
+                        : HttpResponse.json({ detail: 'Expired token' }, { status: 401 });
+                }),
+            );
+            const options = { baseUrl, ...getTiledAuthOptions(baseUrl, baseUrl, null) };
+            if (!options.client) throw new Error('Expected session transport');
+            const interceptor = options.client.interceptors.request.use((config) => {
+                if (config.headers.Authorization === 'Bearer renewed-access') {
+                    localStorage.setItem('tiledAccessToken', 'newest-access');
+                }
+                return config;
+            });
+            try {
+                await expect(TiledAPI.getTiledSearch('', undefined, options)).resolves.toMatchObject({ data: [] });
+                expect(auth).toEqual(['Bearer expired-access', 'Bearer newest-access']);
+            } finally {
+                options.client.interceptors.request.eject(interceptor);
+            }
+        });
+
         it('shares one refresh across concurrent requests and observes subsequent login/logout', async () => {
             localStorage.setItem('tiledAccessToken', 'expired-access');
             localStorage.setItem('tiledRefreshToken', 'test-refresh');
@@ -338,6 +430,8 @@ describe('published Finch integration', () => {
             { transition: 'account switch', refreshStatus: 200 },
             { transition: 'logout', refreshStatus: 401 },
             { transition: 'account switch', refreshStatus: 401 },
+            { transition: 'renewal', refreshStatus: 200 },
+            { transition: 'renewal', refreshStatus: 401 },
         ])('does not undo $transition when pending refresh returns $refreshStatus', async ({
             transition, refreshStatus,
         }) => {
@@ -366,24 +460,35 @@ describe('published Finch integration', () => {
                 }),
             );
             const options = { baseUrl, ...getTiledAuthOptions(baseUrl, baseUrl, null) };
-            const rejection = expect(TiledAPI.getTiledSearch('', undefined, options)).rejects.toThrow();
+            const pending = TiledAPI.getTiledSearch('', undefined, options);
+            const outcome = transition === 'renewal'
+                ? expect(pending).resolves.toMatchObject({ data: [] })
+                : expect(pending).rejects.toThrow();
             await refreshStarted;
-            localStorage.clear();
-            if (transition === 'account switch') {
-                localStorage.setItem('tiledAccessToken', 'other-user-access');
-                localStorage.setItem('tiledRefreshToken', 'other-user-refresh');
+            if (transition === 'renewal') {
+                localStorage.setItem('tiledAccessToken', 'externally-renewed-access');
+            } else {
+                localStorage.clear();
+                if (transition === 'account switch') {
+                    localStorage.setItem('tiledAccessToken', 'other-user-access');
+                    localStorage.setItem('tiledRefreshToken', 'other-user-refresh');
+                }
             }
             finishRefresh();
-            await rejection;
-            expect(auth).toEqual(['Bearer expired-access']);
-            expect(localStorage.getItem('tiledAccessToken')).toBe(
-                transition === 'logout' ? null : 'other-user-access',
-            );
+            await outcome;
+            expect(auth).toEqual(transition === 'renewal'
+                ? ['Bearer expired-access', 'Bearer externally-renewed-access']
+                : ['Bearer expired-access']);
+            const expectedToken = transition === 'renewal'
+                ? 'externally-renewed-access'
+                : transition === 'logout' ? null : 'other-user-access';
+            expect(localStorage.getItem('tiledAccessToken')).toBe(expectedToken);
             expect(localStorage.getItem('tiledRefreshToken')).toBe(
-                transition === 'logout' ? null : 'other-user-refresh',
+                transition === 'renewal' ? 'test-refresh'
+                    : transition === 'logout' ? null : 'other-user-refresh',
             );
             await TiledAPI.getTiledSearch('', undefined, options);
-            expect(auth.at(-1)).toBe(transition === 'logout' ? null : 'Bearer other-user-access');
+            expect(auth.at(-1)).toBe(expectedToken ? `Bearer ${expectedToken}` : null);
         });
 
         it('rejects a queued retry if logout occurs before dispatch', async () => {

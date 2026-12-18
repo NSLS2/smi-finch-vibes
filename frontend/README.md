@@ -61,8 +61,13 @@ Explicit API keys retain precedence; URL overrides without an API key are
 explicitly anonymous and cannot inherit or refresh the viewer session.
 The guarded Vite plugin also patches Finch 0.1.13's refresh race: a response
 cannot restore or clear credentials after logout/account switching, and an
-old request cannot retry under a changed session. These guards compare the
-saved access/refresh token pair before updating storage and retrying.
+old request cannot retry under a changed session. Requests carry an opaque
+session generation tied to the saved refresh-token identity, which Finch
+0.1.13 preserves during access-token renewal. A late 401 from the same session
+retries once with the current access token without another refresh; logout
+and account changes still reject the old request. Pending refreshes also
+preserve credentials already renewed by another client instead of overwriting
+or clearing them.
 Remove this patch once the upstream client provides equivalent protection.
 Primary tables are discovered under both `run/primary/internal` and the current
 `run/streams/primary/internal` layout.

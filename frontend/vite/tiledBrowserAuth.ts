@@ -8,24 +8,48 @@ function replaceExactly(code: string, pattern: RegExp, replacement: string, coun
 }
 
 function patchFinchSessionRefresh(code: string) {
-    let patched = replaceExactly(code, /e\.__tiledRetried = !0, this\.refreshPromise/g, `
-    const refreshSession = this.tokenStorage.read();
-    if (e.headers.Authorization && e.headers.Authorization !== \`Bearer \${refreshSession?.accessToken}\`) throw t;
+    // Keep an opaque generation on requests, not the refresh token itself.
+    let patched = replaceExactly(code, / {2}applyAuth\(t\) \{/g, `
+  finchSessionSnapshot() {
+    const tokens = this.tokenStorage.read();
+    if (this.finchRefreshToken !== tokens?.refreshToken) {
+      this.finchRefreshToken = tokens?.refreshToken;
+      this.finchSessionGeneration = (this.finchSessionGeneration ?? 0) + 1;
+    }
+    return { tokens, generation: this.finchSessionGeneration ?? 0 };
+  }
+  applyAuth(t) {`, 1);
+    patched = replaceExactly(patched, /e\.__tiledRetried = !0, this\.refreshPromise/g, `
+    const refreshSession = this.finchSessionSnapshot();
+    if (e.__finchSessionGeneration !== refreshSession.generation || !refreshSession.tokens) throw t;
+    if (e.headers.Authorization && e.headers.Authorization !== \`Bearer \${refreshSession.tokens.accessToken}\`) {
+      e.__tiledRetried = !0;
+      e.headers.Authorization = \`Bearer \${refreshSession.tokens.accessToken}\`;
+      return this.client(e);
+    }
     e.__tiledRetried = !0, this.refreshPromise`, 1);
     patched = replaceExactly(patched, /return e\.headers\.Authorization = `Bearer \$\{s\}`, this\.client\(e\);/g, `
-    if (this.tokenStorage.read()?.accessToken !== s ||
-        this.tokenStorage.read()?.refreshToken !== refreshSession?.refreshToken) throw t;
-    return e.headers.Authorization = \`Bearer \${s}\`, this.client(e);`, 1);
+    const retrySession = this.finchSessionSnapshot();
+    if (retrySession.generation !== refreshSession.generation || !retrySession.tokens) throw t;
+    return e.headers.Authorization = \`Bearer \${retrySession.tokens.accessToken}\`, this.client(e);`, 1);
     patched = replaceExactly(patched, /const t = g\(this\.baseUrl\), e = this\.tokenStorage\.read\(\);/g, `
     const t = g(this.baseUrl), e = this.tokenStorage.read();
+    const refreshGeneration = this.finchSessionSnapshot().generation;
     const sessionUnchanged = () => {
-      const current = this.tokenStorage.read();
-      return current?.accessToken === e?.accessToken && current?.refreshToken === e?.refreshToken;
+      const current = this.finchSessionSnapshot();
+      return current.generation === refreshGeneration &&
+        current.tokens?.accessToken === e?.accessToken && current.tokens?.refreshToken === e?.refreshToken;
     };`, 1);
     patched = replaceExactly(patched, /return this\.tokenStorage\.write\(\{ accessToken: n, refreshToken: e\.refreshToken \}\)/g, `
-      if (!sessionUnchanged()) throw new Error("Tiled session changed during token refresh");
+      const current = this.finchSessionSnapshot();
+      if (current.generation !== refreshGeneration || !current.tokens)
+        throw new Error("Tiled session changed during token refresh");
+      if (current.tokens.accessToken !== e.accessToken) return current.tokens.accessToken;
       return this.tokenStorage.write({ accessToken: n, refreshToken: e.refreshToken })`, 1);
     patched = replaceExactly(patched, /throw this\.clearAuth\(\), \(i = this\.authErrorCallback\) == null \|\| i\.call\(this, h\), h;/g, `
+      const current = this.finchSessionSnapshot();
+      if (current.generation === refreshGeneration && current.tokens &&
+          current.tokens.accessToken !== e.accessToken) return current.tokens.accessToken;
       if (sessionUnchanged()) {
         this.clearAuth();
         (i = this.authErrorCallback) == null || i.call(this, h);
@@ -33,9 +57,17 @@ function patchFinchSessionRefresh(code: string) {
       throw h;`, 1);
     // Axios schedules request interceptors after the retry is queued; check again at dispatch.
     patched = replaceExactly(patched, /if \(t\.__tiledNoAuth\) return t;/g, `
-    if (t.__tiledRetried && t.headers?.Authorization !== \`Bearer \${this.tokenStorage.read()?.accessToken}\`)
-      throw new Error("Tiled session changed before request retry");
-    if (t.__tiledNoAuth) return t;`, 1);
+    if (t.__tiledNoAuth) return t;
+    if (!t.__tiledCallerCredentials) {
+      const current = this.finchSessionSnapshot();
+      if (t.__tiledRetried) {
+        if (t.__finchSessionGeneration !== current.generation || !current.tokens)
+          throw new Error("Tiled session changed before request retry");
+        t.headers.Authorization = \`Bearer \${current.tokens.accessToken}\`;
+      } else {
+        t.__finchSessionGeneration = current.generation;
+      }
+    }`, 1);
     return { code: patched, map: null };
 }
 
