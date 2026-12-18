@@ -150,6 +150,10 @@ describe('Tiled browser login', () => {
             id,
         )).toThrow('exactly one');
         expect(patchTiledBrowserAuth('unrelated code', '/src/app.ts')).toBeNull();
+        expect(() => patchTiledBrowserAuth(
+            'changed upstream code',
+            '/node_modules/@blueskyproject/finch/dist/api/tiled/client/TiledApiClient.js',
+        )).toThrow('compatibility workaround no longer matches');
     });
 
     it('fails a build if the dependency no longer resolves to the expected viewer module', async () => {

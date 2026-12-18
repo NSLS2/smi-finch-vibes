@@ -53,10 +53,17 @@ existing viewer to finish login; an authorization code alone is not enough.
 The viewer reads the tokens from the same-origin popup and closes it.
 No client secret belongs in this frontend.
 
-Plot Maker reads the viewer's saved session at request time for run lists,
-stream discovery and table data. It sends that session only to the configured
-Tiled base URL; explicit API keys retain precedence and URL overrides do not
-inherit the session.
+Plot Maker and Heatmap share a session-aware Finch transport scoped to the
+configured Tiled base URL. It reads the viewer's saved session at request time,
+including login/logout changes, and lets Finch refresh an expired access token
+on HTTP 401 and retry once. Concurrent failures share one refresh request.
+Explicit API keys retain precedence; URL overrides without an API key are
+explicitly anonymous and cannot inherit or refresh the viewer session.
+The guarded Vite plugin also patches Finch 0.1.13's refresh race: a response
+cannot restore or clear credentials after logout/account switching, and an
+old request cannot retry under a changed session. These guards compare the
+saved access/refresh token pair before updating storage and retrying.
+Remove this patch once the upstream client provides equivalent protection.
 Primary tables are discovered under both `run/primary/internal` and the current
 `run/streams/primary/internal` layout.
 
@@ -70,7 +77,8 @@ budget and JSON values instead of assuming every detector uses 32-bit integers.
 
 After deploying, verify PAM login from both pages, popup closure, and access
 to protected SMI data. The automated login tests mock the identity provider;
-they do not verify the live Microsoft/Tiled configuration or token renewal.
+they do not verify the live Microsoft/Tiled configuration. Token refresh is
+covered using simulated expiry and refresh responses.
 
 ### Production deployment
 

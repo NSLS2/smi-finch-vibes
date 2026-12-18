@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { PlotlyHeatmapProps, PlotlyScatterProps, TiledFinderProps } from '@blueskyproject/finch';
 
@@ -42,6 +42,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
     server.resetHandlers();
     localStorage.clear();
+    TiledAPI.resetDefaultTiledApiClient();
 });
 
 describe('authenticated heatmap integration', () => {
@@ -126,6 +127,50 @@ describe('authenticated heatmap integration', () => {
         expect(screen.queryByTestId('heatmap-data')).not.toBeInTheDocument();
     });
 
+    it.each(['metadata', 'array'])('refreshes an expired session during the %s request', async (endpoint) => {
+        const attemptedAuth: (string | null)[] = [];
+        const refresh = vi.fn(async ({ request }: { request: Request }) => {
+            expect(await request.json()).toEqual({ refresh_token: 'test-refresh' });
+            return HttpResponse.json({ access_token: 'renewed-access' });
+        });
+        const checkExpired = (request: Request, kind: string) => {
+            if (kind !== endpoint) return false;
+            const auth = request.headers.get('authorization');
+            attemptedAuth.push(auth);
+            return auth === 'Bearer test-access';
+        };
+        server.use(
+            http.post(`${proxyBaseUrl}/auth/session/refresh`, refresh),
+            http.get(`${proxyBaseUrl}/metadata/${path}`, ({ request }) => {
+                if (checkExpired(request, 'metadata')) {
+                    return HttpResponse.json({ detail: 'Expired token' }, { status: 401 });
+                }
+                return HttpResponse.json({
+                    data: {
+                        id: 'detector',
+                        attributes: {
+                            structure_family: 'array',
+                            structure: { shape: [2, 2], data_type: { kind: 'f', itemsize: 4 } },
+                        },
+                    },
+                });
+            }),
+            http.get(`${proxyBaseUrl}/array/full/${path}`, ({ request }) => {
+                if (checkExpired(request, 'array')) {
+                    return HttpResponse.json({ detail: 'Expired token' }, { status: 401 });
+                }
+                expect(request.headers.get('authorization')).toBe('Bearer renewed-access');
+                return HttpResponse.json([[1.25, 2.5], [3.75, 4.5]]);
+            }),
+        );
+        renderHeatmap();
+        fireEvent.click(screen.getByText('Select detector'));
+        expect(await screen.findByTestId('heatmap-data')).toHaveTextContent('[[1.25,2.5],[3.75,4.5]]');
+        expect(attemptedAuth).toEqual(['Bearer test-access', 'Bearer renewed-access']);
+        expect(refresh).toHaveBeenCalledOnce();
+        expect(localStorage.getItem('tiledAccessToken')).toBe('renewed-access');
+    });
+
     it('reports a metadata failure instead of leaving a blank heatmap', async () => {
         server.use(http.get(`${proxyBaseUrl}/metadata/${path}`, () =>
             HttpResponse.json({ detail: 'Forbidden' }, { status: 403 }),
@@ -150,14 +195,22 @@ function renderPlotMaker(apiKey: string | undefined = 'test-key') {
 
 describe('published Finch integration', () => {
     it.each([
-        { apiKey: 'test-key', auth: 'ApiKey test-key', streams: false },
-        { apiKey: '', auth: 'Bearer test-access', streams: true },
-    ])('loads a run and its table with $auth (streams=$streams)', async ({ apiKey, auth, streams }) => {
+        { apiKey: 'test-key', auth: 'ApiKey test-key', streams: false, expired: false },
+        { apiKey: '', auth: 'Bearer test-access', streams: true, expired: false },
+        { apiKey: '', auth: 'Bearer test-access', streams: true, expired: true },
+    ])('loads a run and its table with $auth (streams=$streams, expired=$expired)', async ({
+        apiKey, auth, streams, expired,
+    }) => {
         localStorage.setItem('tiledAccessToken', 'test-access');
         localStorage.setItem('tiledRefreshToken', 'test-refresh');
         const primaryPath = `/api/v1/search/smi/migration/run-1/${streams ? 'streams/' : ''}primary`;
         const tablePath = `/api/v1/table/partition/smi/migration/run-1/${streams ? 'streams/' : ''}primary/internal`;
         const requests: { path: string; auth: string | null; partition: string | null }[] = [];
+        const refresh = vi.fn(async ({ request }: { request: Request }) => {
+            expect(await request.json()).toEqual({ refresh_token: 'test-refresh' });
+            return HttpResponse.json({ access_token: 'renewed-access' });
+        });
+        server.use(http.post(`${baseUrl}/auth/session/refresh`, refresh));
         server.use(http.get(`${baseUrl}/*`, ({ request }) => {
             const url = new URL(request.url);
             requests.push({
@@ -166,6 +219,9 @@ describe('published Finch integration', () => {
                 partition: url.searchParams.get('partition'),
             });
             if (url.pathname === '/api/v1/search/smi/migration') {
+                if (expired && request.headers.get('authorization') === 'Bearer test-access') {
+                    return HttpResponse.json({ detail: 'Expired token' }, { status: 401 });
+                }
                 expect(url.searchParams.has('sort')).toBe(false);
                 return HttpResponse.json({
                     data: [{ id: 'run-1', attributes: { metadata: {}, ancestors: ['smi', 'migration'] } }],
@@ -199,12 +255,199 @@ describe('published Finch integration', () => {
                 expect.arrayContaining([expect.objectContaining({ x: [100, 200], y: [10, 20] })]),
             );
         });
+        const currentAuth = expired ? 'Bearer renewed-access' : auth;
         expect(requests).toEqual([
-            { path: '/api/v1/search/smi/migration', auth, partition: null },
-            { path: '/api/v1/search/smi/migration/run-1', auth, partition: null },
-            { path: primaryPath, auth, partition: null },
-            { path: tablePath, auth, partition: '0' },
+            ...(expired ? [{ path: '/api/v1/search/smi/migration', auth, partition: null }] : []),
+            { path: '/api/v1/search/smi/migration', auth: currentAuth, partition: null },
+            { path: '/api/v1/search/smi/migration/run-1', auth: currentAuth, partition: null },
+            { path: primaryPath, auth: currentAuth, partition: null },
+            { path: tablePath, auth: currentAuth, partition: '0' },
         ]);
+        expect(refresh).toHaveBeenCalledTimes(expired ? 1 : 0);
+    });
+
+    describe('Tiled session transport', () => {
+        it('shares one refresh across concurrent requests and observes subsequent login/logout', async () => {
+            localStorage.setItem('tiledAccessToken', 'expired-access');
+            localStorage.setItem('tiledRefreshToken', 'test-refresh');
+            const auth: (string | null)[] = [];
+            const refresh = vi.fn(async ({ request }: { request: Request }) => {
+                expect(await request.json()).toEqual({ refresh_token: 'test-refresh' });
+                await delay(100);
+                return HttpResponse.json({ access_token: 'renewed-access' });
+            });
+            server.use(
+                http.post(`${baseUrl}/auth/session/refresh`, refresh),
+                http.get(`${baseUrl}/search/`, ({ request }) => {
+                    const authorization = request.headers.get('authorization');
+                    auth.push(authorization);
+                    return authorization === 'Bearer expired-access'
+                        ? HttpResponse.json({ detail: 'Expired token' }, { status: 401 })
+                        : HttpResponse.json({ data: [], links: {}, meta: { count: 0 }, error: null });
+                }),
+            );
+            const options = { baseUrl, ...getTiledAuthOptions(baseUrl, baseUrl, null) };
+            await Promise.all([
+                TiledAPI.getTiledSearch('', undefined, options),
+                TiledAPI.getTiledSearch('', undefined, {
+                    baseUrl,
+                    ...getTiledAuthOptions(`${baseUrl}/`, baseUrl, null),
+                }),
+            ]);
+            expect(refresh).toHaveBeenCalledOnce();
+            expect(auth).toEqual([
+                'Bearer expired-access', 'Bearer expired-access',
+                'Bearer renewed-access', 'Bearer renewed-access',
+            ]);
+            localStorage.clear();
+            await TiledAPI.getTiledSearch('', undefined, options);
+            expect(auth.at(-1)).toBeNull();
+            localStorage.setItem('tiledAccessToken', 'new-login-access');
+            localStorage.setItem('tiledRefreshToken', 'new-login-refresh');
+            await TiledAPI.getTiledSearch('', undefined, options);
+            expect(auth.at(-1)).toBe('Bearer new-login-access');
+        });
+
+        it.each([
+            { target: baseUrl, apiKey: 'test-key', expected: 'ApiKey test-key' },
+            { target: 'https://other.example/api/v1', apiKey: null, expected: null },
+        ])('does not refresh caller credentials for $target (apiKey=$apiKey)', async ({
+            target, apiKey, expected,
+        }) => {
+            TiledAPI.setDefaultTiledUrl(baseUrl);
+            TiledAPI.setGlobalTiledSession({ accessToken: 'test-access', refreshToken: 'test-refresh' });
+            const refresh = vi.fn(() => HttpResponse.json({ access_token: 'unexpected-refresh' }));
+            const auth: (string | null)[] = [];
+            server.use(
+                http.post('*/auth/session/refresh', refresh),
+                http.get(`${target}/search/`, ({ request }) => {
+                    auth.push(request.headers.get('authorization'));
+                    return HttpResponse.json({ detail: 'Unauthorized' }, { status: 401 });
+                }),
+            );
+            await expect(TiledAPI.getTiledSearch('', undefined, {
+                baseUrl: target,
+                ...getTiledAuthOptions(target, baseUrl, apiKey),
+            })).rejects.toThrow();
+            expect(auth).toEqual([expected]);
+            expect(refresh).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            { transition: 'logout', refreshStatus: 200 },
+            { transition: 'account switch', refreshStatus: 200 },
+            { transition: 'logout', refreshStatus: 401 },
+            { transition: 'account switch', refreshStatus: 401 },
+        ])('does not undo $transition when pending refresh returns $refreshStatus', async ({
+            transition, refreshStatus,
+        }) => {
+            localStorage.setItem('tiledAccessToken', 'expired-access');
+            localStorage.setItem('tiledRefreshToken', 'test-refresh');
+            let finishRefresh = () => {};
+            let markRefreshStarted = () => {};
+            const refreshGate = new Promise<void>((resolve) => { finishRefresh = resolve; });
+            const refreshStarted = new Promise<void>((resolve) => { markRefreshStarted = resolve; });
+            const auth: (string | null)[] = [];
+            server.use(
+                http.post(`${baseUrl}/auth/session/refresh`, async () => {
+                    markRefreshStarted();
+                    await refreshGate;
+                    return HttpResponse.json(
+                        refreshStatus === 200 ? { access_token: 'renewed-access' } : { detail: 'Expired session' },
+                        { status: refreshStatus },
+                    );
+                }),
+                http.get(`${baseUrl}/search/`, ({ request }) => {
+                    const authorization = request.headers.get('authorization');
+                    auth.push(authorization);
+                    return authorization === 'Bearer expired-access'
+                        ? HttpResponse.json({ detail: 'Expired token' }, { status: 401 })
+                        : HttpResponse.json({ data: [], links: {}, meta: { count: 0 }, error: null });
+                }),
+            );
+            const options = { baseUrl, ...getTiledAuthOptions(baseUrl, baseUrl, null) };
+            const rejection = expect(TiledAPI.getTiledSearch('', undefined, options)).rejects.toThrow();
+            await refreshStarted;
+            localStorage.clear();
+            if (transition === 'account switch') {
+                localStorage.setItem('tiledAccessToken', 'other-user-access');
+                localStorage.setItem('tiledRefreshToken', 'other-user-refresh');
+            }
+            finishRefresh();
+            await rejection;
+            expect(auth).toEqual(['Bearer expired-access']);
+            expect(localStorage.getItem('tiledAccessToken')).toBe(
+                transition === 'logout' ? null : 'other-user-access',
+            );
+            expect(localStorage.getItem('tiledRefreshToken')).toBe(
+                transition === 'logout' ? null : 'other-user-refresh',
+            );
+            await TiledAPI.getTiledSearch('', undefined, options);
+            expect(auth.at(-1)).toBe(transition === 'logout' ? null : 'Bearer other-user-access');
+        });
+
+        it('rejects a queued retry if logout occurs before dispatch', async () => {
+            localStorage.setItem('tiledAccessToken', 'expired-access');
+            localStorage.setItem('tiledRefreshToken', 'test-refresh');
+            const search = vi.fn(() => HttpResponse.json({ detail: 'Expired token' }, { status: 401 }));
+            server.use(
+                http.post(`${baseUrl}/auth/session/refresh`, () =>
+                    HttpResponse.json({ access_token: 'renewed-access' }),
+                ),
+                http.get(`${baseUrl}/search/`, search),
+            );
+            const options = { baseUrl, ...getTiledAuthOptions(baseUrl, baseUrl, null) };
+            if (!options.client) throw new Error('Expected session transport');
+            const interceptor = options.client.interceptors.request.use((config) => {
+                if (config.headers.Authorization === 'Bearer renewed-access') localStorage.clear();
+                return config;
+            });
+            try {
+                await expect(TiledAPI.getTiledSearch('', undefined, options)).rejects.toThrow();
+                expect(search).toHaveBeenCalledOnce();
+                expect(localStorage.getItem('tiledAccessToken')).toBeNull();
+            } finally {
+                options.client.interceptors.request.eject(interceptor);
+            }
+        });
+
+        it('does not refresh an old request under a newly signed-in account', async () => {
+            localStorage.setItem('tiledAccessToken', 'expired-access');
+            localStorage.setItem('tiledRefreshToken', 'test-refresh');
+            const refresh = vi.fn(() => HttpResponse.json({ access_token: 'unexpected-refresh' }));
+            server.use(
+                http.post(`${baseUrl}/auth/session/refresh`, refresh),
+                http.get(`${baseUrl}/search/`, () => {
+                    localStorage.setItem('tiledAccessToken', 'other-user-access');
+                    localStorage.setItem('tiledRefreshToken', 'other-user-refresh');
+                    return HttpResponse.json({ detail: 'Expired token' }, { status: 401 });
+                }),
+            );
+            await expect(TiledAPI.getTiledSearch('', undefined, {
+                baseUrl,
+                ...getTiledAuthOptions(baseUrl, baseUrl, null),
+            })).rejects.toThrow();
+            expect(refresh).not.toHaveBeenCalled();
+            expect(localStorage.getItem('tiledAccessToken')).toBe('other-user-access');
+        });
+
+        it('surfaces a rejected refresh without retrying indefinitely', async () => {
+            localStorage.setItem('tiledAccessToken', 'expired-access');
+            localStorage.setItem('tiledRefreshToken', 'test-refresh');
+            const refresh = vi.fn(() => HttpResponse.json({ detail: 'Expired session' }, { status: 401 }));
+            const search = vi.fn(() => HttpResponse.json({ detail: 'Expired token' }, { status: 401 }));
+            server.use(
+                http.post(`${baseUrl}/auth/session/refresh`, refresh),
+                http.get(`${baseUrl}/search/`, search),
+            );
+            await expect(TiledAPI.getTiledSearch('', undefined, {
+                baseUrl,
+                ...getTiledAuthOptions(baseUrl, baseUrl, null),
+            })).rejects.toThrow();
+            expect(search).toHaveBeenCalledOnce();
+            expect(refresh).toHaveBeenCalledOnce();
+            expect(localStorage.getItem('tiledAccessToken')).toBeNull();
+        });
     });
 
     it('does not send the viewer session to a different Tiled server', async () => {
