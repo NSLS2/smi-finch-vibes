@@ -1,5 +1,32 @@
 
-# finch
+# SMI Finch Vibes
+
+This frontend is a private application consuming `@blueskyproject/finch@0.1.13`
+from npm, with React and React DOM 18.3.1. Its own package version is not the
+installed Finch version.
+
+```bash
+npm ci
+npm run dev
+npm run build:app
+```
+
+The app uses the published Finch configuration provider, layout, Tiled finder,
+heatmap and plotting components. The local Plot Maker remains an SMI customization:
+it retains the `VITE_XAS_SCATTER_X` / `VITE_XAS_SCATTER_Y` defaults, server ordering
+and `smi/migration` paths, but uses Finch's new `TiledAPI` client. Existing `VITE_*`
+service configuration is still passed to Finch.
+
+Finch's stylesheet is loaded in a separate CSS layer so the application's Tailwind 4
+utilities can override it. The older copied components and their Tiled 0.0.30
+dependency remain for compatibility and tests; the app's Finch dependency uses
+Tiled viewer 0.0.34. They are not a second published Finch package.
+
+To update Finch in future, update the npm dependency and lockfile, rather than
+changing this application's version or copying upstream source files. Keep React
+18 until compatibility with React 19 has been confirmed.
+
+## Original Finch library usage reference
 
   ![finch_icon](https://github.com/user-attachments/assets/bf17cfe1-5df5-4fcd-8c4d-3a99982ce2fe)  
   
@@ -12,11 +39,12 @@ To view components in your browser and see documentation check out our growing [
 
 > **New project?** Scaffold a Vite + React 18 + TypeScript app first:
 > ```bash
-> npm create vite@5 my-app -- --template react-ts
+> npm create vite@8 my-app -- --template react-ts
 > cd my-app
-> npm install
+> npm install react@^18 react-dom@^18
+> npm install -D @types/react@^18 @types/react-dom@^18
 > ```
-> This creates a project pinned to React 18. Then follow the steps below.
+> The Vite template defaults to React 19; these commands switch it to React 18. Then follow the steps below.
 
 Once you have your own React app setup, install finch in the root project directory with:
 ```
@@ -25,7 +53,7 @@ npm install @blueskyproject/finch
 
 You will also need the following peer dependencies if not already installed:
 ```
-npm install react@^18 react-dom@^18 react-router^7 @tanstack/react-query
+npm install react@^18 react-dom@^18 react-router@^7 @tanstack/react-query
 ```
 
 Note Finch only supports React V16-18.
@@ -108,6 +136,7 @@ VITE_API_TILED_API_KEY=a-really-long-key
 `HubAppLayout` provides a full app shell with a sidebar, header, and routed content area. Define your pages as components and pass them as a `routes` array.
 
 Icons are optional but recommended for the sidebar. [Phosphor Icons](https://phosphoricons.com/) are recommended for consistency with other Finch components.
+`TiledFinder` is also available as an alias for `TiledLookup`, using this fork's existing Tiled viewer and props.
 ```
 npm install @phosphor-icons/react
 ```

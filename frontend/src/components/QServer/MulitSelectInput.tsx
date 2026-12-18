@@ -96,11 +96,11 @@ export default function MultiSelectInput({
                 style={{ maxWidth: '500px', height: 'fit-content' }}
                 delayShow={400}
             />
-            <div className="flex flex-wrap justify-around rounded p-2">
+            <div className="flex flex-wrap justify-around rounded-sm p-2">
                 {selectedItems.map((item) => (
                     <div
                         key={item}
-                        className="flex items-center bg-[#DCEAF1] text-sky-900 pl-2 pr-1 py-1 m-1 rounded"
+                        className="flex items-center bg-[#DCEAF1] text-sky-900 pl-2 pr-1 py-1 m-1 rounded-sm"
                     >
                         <span>{item}</span>
                         <button
@@ -117,11 +117,11 @@ export default function MultiSelectInput({
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
                     onFocus={() => setDropdownVisible(true)}
-                    className={`flex-1 border-none focus:outline-none min-w-36 pl-2 ${isWiggling ? 'animate-wiggle' : ''}`}
+                    className={`flex-1 border-none focus:outline-hidden min-w-36 pl-2 ${isWiggling ? 'animate-wiggle' : ''}`}
                 />
             </div>
             {dropdownVisible && (
-                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded mt-1 max-h-40 overflow-auto">
+                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded-sm mt-1 max-h-40 overflow-auto">
                     {availableItems
                         .filter((item) => item.toLowerCase().includes(inputValue.toLowerCase()))
                         .map((item) => (

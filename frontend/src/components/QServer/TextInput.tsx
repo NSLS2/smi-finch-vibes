@@ -72,7 +72,7 @@ export default function TextInput({
                 delayShow={400}
             />
             <input
-                className="w-full rounded-b-lg outline-none h-8 text-lg pl-2 text-center"
+                className="w-full rounded-b-lg outline-hidden h-8 text-lg pl-2 text-center"
                 type="text"
                 value={inputValue}
                 onChange={(e) => handleChange(e)}

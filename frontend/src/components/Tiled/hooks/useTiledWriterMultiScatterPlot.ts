@@ -1,15 +1,7 @@
 import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { getSearchResults, TiledSearchConfig } from '@blueskyproject/tiled';
+import { TiledAPI } from '@blueskyproject/finch';
 import { useTiledApiUrls } from 'src/utils/apiUtils';
-
-async function searchById(config: TiledSearchConfig): Promise<unknown | null> {
-    try {
-        return await getSearchResults(config);
-    } catch {
-        return null;
-    }
-}
 
 type UseTiledWriterMultiScatterPlotReturn = {
     /** Resolved Tiled paths, one per run ID. `null` while the path is still being located. */
@@ -35,8 +27,10 @@ export const useTiledWriterMultiScatterPlot = (
 
     const primaryQueries = useQueries({
         queries: blueskyRunIds.map((id) => ({
-            queryKey: ['tiled', 'searchById', baseUrl, { path: `${id}/primary` }],
-            queryFn: () => searchById({ baseUrl, apiKey, path: `${id}/primary` }),
+            queryKey: ['tiled', 'searchById', baseUrl, apiKey, { path: `${id}/primary` }],
+            queryFn: ({ signal }) => TiledAPI.getTiledSearch(`${id}/primary`, undefined, {
+                baseUrl, apiKey, signal, pathMode: 'absolute',
+            }),
             enabled: !!id?.trim(),
             retry: false,
         })),

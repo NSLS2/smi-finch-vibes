@@ -115,7 +115,7 @@ export default function IFrame({
                             <div className="flex gap-4">
                                 <button
                                     onClick={() => setReloadKey((k) => k + 1)}
-                                    className="px-4 py-2 bg-white text-black rounded"
+                                    className="px-4 py-2 bg-white text-black rounded-sm"
                                 >
                                     Retry
                                 </button>
@@ -124,7 +124,7 @@ export default function IFrame({
                                     href={url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="px-4 py-2 border border-white rounded"
+                                    className="px-4 py-2 border border-white rounded-sm"
                                 >
                                     Open in new tab
                                 </a>

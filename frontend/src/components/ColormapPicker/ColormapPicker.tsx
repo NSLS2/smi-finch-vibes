@@ -43,7 +43,7 @@ export default function ColormapPicker({
                     aria-checked={value === c.id}
                     onClick={() => onChange(c.id)}
                     className={cn(
-                        'w-full flex items-center gap-2 px-2 py-1.5 rounded border hover:cursor-pointer',
+                        'w-full flex items-center gap-2 px-2 py-1.5 rounded-sm border hover:cursor-pointer',
                         value === c.id
                             ? 'border-sky-700 bg-sky-50'
                             : 'border-slate-200 hover:bg-slate-50',
@@ -53,7 +53,7 @@ export default function ColormapPicker({
                         {c.label}
                     </span>
                     <span
-                        className="h-3 flex-1 rounded"
+                        className="h-3 flex-1 rounded-sm"
                         style={{ background: `linear-gradient(90deg, ${c.stops})` }}
                     />
                 </button>

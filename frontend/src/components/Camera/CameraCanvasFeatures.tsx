@@ -96,7 +96,7 @@ export default function CameraCanvasFeatures({
                 <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30">
                     <button
                         onClick={eraseAllStrokes}
-                        className=" opacity-80 flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded shadow-md transition-colors"
+                        className=" opacity-80 flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded-sm shadow-md transition-colors"
                         title="Erase All Drawings"
                     >
                         <Eraser size={16} />

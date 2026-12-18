@@ -83,7 +83,7 @@ export default function InputEnumBoxRounded({
                 style={{ maxWidth: '500px', height: 'fit-content' }}
                 delayShow={400}
             />
-            <div className="flex rounded p-2 hover:cursor-pointer" onClick={handleInputClick}>
+            <div className="flex rounded-sm p-2 hover:cursor-pointer" onClick={handleInputClick}>
                 <div className="w-10/12 flex justify-center">
                     <p>{value}</p>
                 </div>
@@ -92,7 +92,7 @@ export default function InputEnumBoxRounded({
                 </div>
             </div>
             {dropdownVisible && (
-                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded mt-1 max-h-40 overflow-auto">
+                <ul className="z-10 absolute w-full bg-white border border-gray-300 rounded-sm mt-1 max-h-40 overflow-auto">
                     {availableItems.map((item) => (
                         <li
                             key={item}

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import TiledWriterMultiScatterPlot from '@/components/Tiled/TiledWriterMultiScatterPlot';
-import { TiledSearchConfig, TiledSearchResult, getSearchResults } from '@blueskyproject/tiled';
+import { TiledAPI } from '@blueskyproject/finch';
+import { useTiledApiUrls } from '@/utils/apiUtils';
 import { Shuffle, Sliders, PaintBrush } from '@phosphor-icons/react';
 import { Tooltip } from 'react-tooltip';
 import { cn } from '@/lib/utils';
@@ -61,29 +62,35 @@ export default function TiledLinePlotMaker({
     const handleIDUnselect = (id: string) => {
         setBlueskyIds((prev) => prev.filter((existingId) => existingId !== id));
     };
-    const [searchResults, setSearchResults] = useState<TiledSearchResult | null>(null);
+    const { httpBaseUrl, apiKey } = useTiledApiUrls();
+    const baseUrl = tiledBaseUrl ?? httpBaseUrl;
+    const [searchResults, setSearchResults] = useState<TiledAPI.TiledSearchResult | null>(null);
+    const [searchError, setSearchError] = useState<string | null>(null);
     useEffect(() => {
+        let active = true;
+        setSearchResults(null);
+        setSearchError(null);
         const fetchData = async () => {
-            //eventually uncomment this and get the key contains working once that's updated in tiled api
-            const searchConfig: TiledSearchConfig = {
-                // options: {
-                //     sort: '-',
-                // },
-                filters: {
+            const searchConfig: TiledAPI.TiledSearchConfig = {
+                searchFilters: {
                     specs: { include: ['BlueskyRun'], exclude: [] },
                 },
-                initialPath,
-                baseUrl: tiledBaseUrl,
             };
             try {
-                const results: TiledSearchResult | null = await getSearchResults(searchConfig);
-                setSearchResults(results);
+                const results = await TiledAPI.getTiledSearch('', searchConfig, {
+                    initialPath,
+                    baseUrl,
+                    apiKey: apiKey ?? undefined,
+                });
+                if (active) setSearchResults(results);
             } catch (error) {
                 console.error('Error fetching ExperimentHistory data:', error);
+                if (active) setSearchError('Unable to load runs from the Tiled server.');
             }
         };
         fetchData();
-    }, [initialPath, tiledBaseUrl]);
+        return () => { active = false; };
+    }, [initialPath, baseUrl, apiKey]);
     return (
         <article
             className={cn(
@@ -111,7 +118,7 @@ export default function TiledLinePlotMaker({
                                 value={plotTitle}
                                 onChange={(e) => setPlotTitle(e.target.value)}
                                 placeholder="Plot title"
-                                className="border border-gray-300 rounded px-2 py-0.5 flex-1"
+                                className="border border-gray-300 rounded-sm px-2 py-0.5 flex-1"
                             />
                         </label>
                         <label className="flex items-center gap-2">
@@ -121,7 +128,7 @@ export default function TiledLinePlotMaker({
                                 value={xAxis}
                                 onChange={(e) => setXAxis(e.target.value)}
                                 placeholder="Column name"
-                                className="border border-gray-300 rounded px-2 py-0.5 flex-1"
+                                className="border border-gray-300 rounded-sm px-2 py-0.5 flex-1"
                                 data-tooltip-id="axis-input-tooltip"
                                 data-tooltip-content="The column name from the Tiled tabular data to plot on the X axis. An exact string match is required."
                             />
@@ -133,7 +140,7 @@ export default function TiledLinePlotMaker({
                                 value={yAxis}
                                 onChange={(e) => setYAxis(e.target.value)}
                                 placeholder="Column name"
-                                className="border border-gray-300 rounded px-2 py-0.5 flex-1"
+                                className="border border-gray-300 rounded-sm px-2 py-0.5 flex-1"
                                 data-tooltip-id="axis-input-tooltip"
                                 data-tooltip-content="The column name from the Tiled tabular data to plot on the Y axis. An exact string match is required."
                             />
@@ -148,6 +155,7 @@ export default function TiledLinePlotMaker({
 
                 {/* Data Selection Table */}
                 <section>
+                    {searchError && <p role="alert" className="text-red-600">{searchError}</p>}
                     <span className="flex space-x-4 items-center mb-4">
                         <PaintBrush size={20} className="inline mr-1" />
                         <h3> Data Picker</h3>
@@ -300,7 +308,7 @@ export default function TiledLinePlotMaker({
                                                         [id]: e.target.value,
                                                     }))
                                                 }
-                                                className="w-24 shrink-0 border border-gray-300 rounded px-1 py-0.5 text-sm text-slate-800"
+                                                className="w-24 shrink-0 border border-gray-300 rounded-sm px-1 py-0.5 text-sm text-slate-800"
                                             />
                                         </li>
                                     );
@@ -346,7 +354,8 @@ export default function TiledLinePlotMaker({
             {/* Scatter Plot */}
             <TiledWriterMultiScatterPlot
                 tiledTrace={{ x: xAxis, y: yAxis }}
-                blueskyRunIds={blueskyIds}
+                blueskyRunIds={blueskyIds.map((id) => [initialPath, id].filter(Boolean).join('/'))}
+                tiledBaseUrl={baseUrl}
                 traceNames={blueskyIds.map((id) => traceNames[id] || id.slice(0, 4))}
                 title={plotTitle || undefined}
                 className={cn('h-full border-2 border-black/20', classNamePlot)}

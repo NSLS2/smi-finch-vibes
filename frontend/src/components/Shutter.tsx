@@ -140,7 +140,7 @@ export default function Shutter({
                 </div>
                 <button
                     onClick={handleDropdownToggle}
-                    className="p-1 hover:bg-gray-100 rounded transition-colors"
+                    className="p-1 hover:bg-gray-100 rounded-sm transition-colors"
                     aria-label="Open shutter controls"
                 >
                     <CaretDown

@@ -191,7 +191,7 @@ export default function InputSliderRange({
                             step={step}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleDrag(0, e)}
                             style={{ pointerEvents: 'none' }} // disables track and thumb
-                            className={`range-slider appearance-none w-full absolute z-10  hover:cursor-pointer bg-slate-400/50 h-2 rounded-lg focus:outline-none`}
+                            className={`range-slider appearance-none w-full absolute z-10  hover:cursor-pointer bg-slate-400/50 h-2 rounded-lg focus:outline-hidden`}
                         />
                         {/** Thumb Input Number */}
                         <div
@@ -247,7 +247,7 @@ export default function InputSliderRange({
                             step={step}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleDrag(1, e)}
                             style={{ pointerEvents: 'none' }} // disables track and thumb
-                            className={`range-slider appearance-none w-full absolute z-10  hover:cursor-pointer bg-transparent h-2 rounded-lg focus:outline-none`}
+                            className={`range-slider appearance-none w-full absolute z-10  hover:cursor-pointer bg-transparent h-2 rounded-lg focus:outline-hidden`}
                         />
                         <style>{`
                                 .range-slider::-webkit-slider-thumb {
