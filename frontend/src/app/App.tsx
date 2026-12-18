@@ -5,6 +5,7 @@ import TiledDataPage from './pages/TiledDataPage';
 import TiledPlotMakerPage from './pages/TiledPlotMakerPage';
 import HeatmapPage from './pages/HeatmapPage';
 import Documentation from './pages/Documentation';
+import TiledSessionBoundary from './TiledSessionBoundary';
 
 import { FinchAppLayout, type RouteItem } from '@blueskyproject/finch';
 
@@ -53,12 +54,14 @@ function App() {
             }}
         >
             <QueryClientProvider client={queryClient}>
-                <FinchAppLayout
-                    routes={routes}
-                    showPageTitle={false}
-                    headerTitle="SMI Finch Vibes"
-                    headerLogoUrl={'/images/bnlLogoCube.png'}
-                />
+                <TiledSessionBoundary>
+                    <FinchAppLayout
+                        routes={routes}
+                        showPageTitle={false}
+                        headerTitle="SMI Finch Vibes"
+                        headerLogoUrl={'/images/bnlLogoCube.png'}
+                    />
+                </TiledSessionBoundary>
             </QueryClientProvider>
         </FinchConfigProvider>
     );

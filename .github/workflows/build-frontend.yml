@@ -51,6 +51,8 @@ jobs:
           context: ./frontend
           file: ./frontend/Containerfile
           target: prod
+          build-args: |
+            VITE_TILED_API_URL=https://tiled.nsls2.bnl.gov/api/v1
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

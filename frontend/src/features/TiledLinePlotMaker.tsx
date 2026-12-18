@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import TiledWriterMultiScatterPlot from '@/components/Tiled/TiledWriterMultiScatterPlot';
 import { TiledAPI } from '@blueskyproject/finch';
+import { getTiledAuthOptions } from '@/api/tiled/session';
 import { useTiledApiUrls } from '@/utils/apiUtils';
 import { Shuffle, Sliders, PaintBrush } from '@phosphor-icons/react';
 import { Tooltip } from 'react-tooltip';
@@ -68,6 +69,7 @@ export default function TiledLinePlotMaker({
     const [searchError, setSearchError] = useState<string | null>(null);
     useEffect(() => {
         let active = true;
+        const controller = new AbortController();
         setSearchResults(null);
         setSearchError(null);
         const fetchData = async () => {
@@ -80,17 +82,19 @@ export default function TiledLinePlotMaker({
                 const results = await TiledAPI.getTiledSearch('', searchConfig, {
                     initialPath,
                     baseUrl,
-                    apiKey: apiKey ?? undefined,
+                    signal: controller.signal,
+                    ...getTiledAuthOptions(baseUrl, httpBaseUrl, apiKey),
                 });
                 if (active) setSearchResults(results);
             } catch (error) {
+                if (controller.signal.aborted) return;
                 console.error('Error fetching ExperimentHistory data:', error);
                 if (active) setSearchError('Unable to load runs from the Tiled server.');
             }
         };
         fetchData();
-        return () => { active = false; };
-    }, [initialPath, baseUrl, apiKey]);
+        return () => { active = false; controller.abort(); };
+    }, [initialPath, baseUrl, httpBaseUrl, apiKey]);
     return (
         <article
             className={cn(

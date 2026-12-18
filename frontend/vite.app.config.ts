@@ -4,6 +4,7 @@ import fs from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
+import tiledBrowserAuth from "./vite/tiledBrowserAuth";
 
 // App build config: produces a static SPA (index.html + assets) for hosting.
 // Unlike vite.config.ts (a library build), this bundles React and emits a
@@ -34,6 +35,7 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_CAMERA_WS': JSON.stringify(cameraWs),
     },
     plugins: [
+      tiledBrowserAuth(),
       react(),
       tsConfigPaths(),
     ],
