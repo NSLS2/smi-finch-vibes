@@ -1,22 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import WorkspaceModes from '../WorkspaceModes';
+import { createRoot } from 'react-dom/client';
+import FinchHeader from 'finch-header';
 import {
-  Database,
+  ScanLine,
   FileText,
   ChartLine,
   SlidersHorizontal,
-  ScanLine,
   Grid2X2,
   Settings2,
   Layers,
   Download,
-  ListChecks,
   ListVideo,
   BookOpen,
   Aperture,
 } from 'lucide-react';
-import { createRoot } from 'react-dom/client';
-import FinchHeader from 'finch-header';
 import { DerivedLogbook } from './logbook';
 import { CatalogActivity, ErrorText, request, Select, Table, Tree, useData, useLive } from './ui';
 import { Baselines, Collection, Explore, Export, TiledExport, Published, Primary, Process } from './analysis';
@@ -24,28 +22,26 @@ import { Baselines, Collection, Explore, Export, TiledExport, Published, Primary
 const Acquire = BEAMLINE_BUILD ? require('./acquire/app').default : null;
 
 const pages = [
-  ['Tiled catalog', Database],
+  ['Explore', ScanLine],
   ['Derived logbook', BookOpen],
   ['Metadata', FileText],
   ['Primary', ChartLine],
   ['Baseline / Config', SlidersHorizontal],
-  ['Explore', ScanLine],
   ['Grid', Grid2X2],
   ['Process', Settings2],
   ['Published reductions', ChartLine],
   ['Collection', Layers],
   ['Export', Download],
-  ...(BEAMLINE_BUILD ? [['QueueServer', ListVideo], ['Acquire', Aperture]] : []),
 ];
+const controls = BEAMLINE_BUILD ? [['QueueServer', ListVideo], ['Acquire', Aperture]] : [];
 
-function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPage, flyout }) {
+function Catalog({ search, setSearch, uids, select, locked, rev, session }) {
+  const user = session.result?.user;
   const cycles = useData('cycles', {});
-  const { result, error, loading } = useData(search.ready ? 'search' : null, search, rev);
   const [type, setType] = useState('anywhere'),
     [field, setField] = useState('sample_name'),
     [value, setValue] = useState('');
-  const [find, setFind] = useState(''),
-    [all, setAll] = useState(false),
+  const [all, setAll] = useState(false),
     [limit, setLimit] = useState(25),
     [estimate, setEstimate] = useState(''),
     [suggestions, setSuggestions] = useState([]),
@@ -106,13 +102,64 @@ function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPa
   function append(t, k, v) {
     if (v.trim()) filters([...search.filters, [t, k, v.trim()]]);
   }
-  const visibleRows = (result?.rows || []).filter((row) =>
-    Object.values(row).some((v) => String(v).toLowerCase().includes(find.toLowerCase())),
-  );
-  const additional = visibleRows.map((row) => row.uid).filter((uid) => !uids.includes(uid));
   const controls = (
     <fieldset disabled={locked}>
       <legend>Search catalog</legend>
+      <div className="primary-filters">
+        <label>
+          Cycle
+          <select value={cycle} onChange={(e) => scope('cycle', e.target.value)}>
+            <option value="">All cycles</option>
+            {cycles.result?.options.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Proposal
+          <select
+            aria-label="Filter proposal"
+            value={proposal || ''}
+            onChange={(e) => scope('data_session', e.target.value)}
+          >
+            <option value="">All accessible scans</option>
+            {props.result?.map((p) => (
+              <option key={p.session} value={p.session}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Project
+          <select
+            aria-label="Filter project"
+            disabled={!proposal}
+            value={project}
+            onChange={(e) => scope('project_name', e.target.value)}
+          >
+            <option value="">{proposal ? 'All projects' : 'Select a proposal first'}</option>
+            {projects.result?.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.value} ({p.count})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label>
+        <input
+          type="checkbox"
+          disabled={!cycle}
+          checked={all}
+          onChange={(e) => setAll(e.target.checked)}
+        />
+        List all SMI proposals in cycle
+      </label>
+      {cycles.result?.facility === false && (
+        <small>Facility directory unavailable; listing proposals from Tiled.</small>
+      )}
+      <ErrorText value={failure || cycles.error || props.error || projects.error} />
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -171,59 +218,6 @@ function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPa
       ) : (
         estimate && <small>{estimate}</small>
       )}
-      <details open>
-        <summary>
-          Scope · {[cycle || 'All cycles', proposal, project].filter(Boolean).join(' › ')}
-        </summary>
-        <label>
-          Cycle{' '}
-          <select value={cycle} onChange={(e) => scope('cycle', e.target.value)}>
-            <option value="">All cycles</option>
-            {cycles.result?.options.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            disabled={!cycle}
-            checked={all}
-            onChange={(e) => setAll(e.target.checked)}
-          />
-          List all SMI proposals in cycle
-        </label>
-        {cycles.result?.facility === false && (
-          <small>Facility directory unavailable; listing proposals from Tiled.</small>
-        )}
-        <select
-          aria-label="Filter proposal"
-          value={proposal || ''}
-          onChange={(e) => scope('data_session', e.target.value)}
-        >
-          <option value="">All accessible scans</option>
-          {props.result?.map((p) => (
-            <option key={p.session} value={p.session}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-        {proposal && (
-          <select
-            aria-label="Filter project"
-            value={project}
-            onChange={(e) => scope('project_name', e.target.value)}
-          >
-            <option value="">Choose project…</option>
-            {projects.result?.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.value} ({p.count})
-              </option>
-            ))}
-          </select>
-        )}
-        <ErrorText value={failure || cycles.error || props.error || projects.error} />
-      </details>
       {search.filters.length > 0 && (
         <details>
           <summary>Active filters ({search.filters.length})</summary>
@@ -257,7 +251,7 @@ function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPa
           />
         </label>
         <button
-          disabled={!result?.total || limit < 1 || limit > 32}
+          disabled={!search.ready || limit < 1 || limit > 32}
           onClick={async () => {
             try {
               select(await request('matches', { filters: search.filters, limit }));
@@ -272,49 +266,110 @@ function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPa
       </details>
     </fieldset>
   );
-  const results = (
+  return (
+    <div className="catalog">
+      {controls}
+      {search.ready && !session.loading && (
+        <ScanResults
+          key={JSON.stringify([search, user, rev])}
+          filters={search.filters}
+          uids={uids}
+          select={select}
+          locked={locked}
+        />
+      )}
+    </div>
+  );
+}
+
+const rowHeight = 40;
+function ScanResults({ filters, uids, select, locked }) {
+  const [rows, setRows] = useState([]),
+    [total, setTotal] = useState(null);
+  const [loading, setLoading] = useState(true),
+    [error, setError] = useState('');
+  const [find, setFind] = useState(''),
+    [top, setTop] = useState(0);
+  const cursor = useRef(0),
+    pending = useRef(null),
+    list = useRef(null);
+  const seen = useRef(new Set());
+  async function load() {
+    if (pending.current || cursor.current === null) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError('');
+    try {
+      const page = cursor.current;
+      const result = await request('search', { filters, page }, controller.signal);
+      if (controller.signal.aborted) return;
+      const added = result.rows.filter((row) => {
+        if (seen.current.has(row.uid)) return false;
+        seen.current.add(row.uid);
+        return true;
+      });
+      setRows((previous) => [...previous, ...added]);
+      setTotal(result.total);
+      cursor.current = result.rows.length < 25 || (page + 1) * 25 >= result.total ? null : page + 1;
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e.message);
+    } finally {
+      if (!controller.signal.aborted) {
+        pending.current = null;
+        setLoading(false);
+      }
+    }
+  }
+  useEffect(() => {
+    load();
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, []); // The parent keys this list by query, identity and refresh revision.
+  const visibleRows = useMemo(
+    () =>
+      find
+        ? rows.filter((row) =>
+            Object.values(row).some((value) =>
+              String(value).toLowerCase().includes(find.toLowerCase()),
+            ),
+          )
+        : rows,
+    [find, rows],
+  );
+  const start = Math.max(0, Math.floor(top / rowHeight) - 4);
+  // CSS caps the list at 480px (12 rows); overscan four rows on either side.
+  const windowRows = visibleRows.slice(start, start + 20);
+  const additional =
+    visibleRows.length > 32
+      ? []
+      : visibleRows.map((row) => row.uid).filter((uid) => !uids.includes(uid));
+  return (
     <section className="scan-results" aria-label="Scan results" id="scan-results">
       <h3>Scan results</h3>
       <ErrorText value={error} />
       <p role="status" className={loading ? 'working' : ''}>
-        {loading
-          ? 'Searching catalog…'
-          : result
-            ? `${result.total} runs`
-            : error
-              ? 'Search unavailable'
-              : 'Loading scope…'}{' '}
-        · page {search.page + 1}
+        {total !== null && `${rows.length} of ${total} runs loaded`}
+        {loading && ' Searching catalog…'}
       </p>
-      <button disabled={locked || !search.page} onClick={() => setSearch({ ...search, page: 0 })}>
-        First
-      </button>
-      <button
-        disabled={locked || !search.page}
-        onClick={() => setSearch({ ...search, page: search.page - 1 })}
-      >
-        Previous
-      </button>
-      <button
-        disabled={locked || !result || (search.page + 1) * 25 >= result.total}
-        onClick={() => setSearch({ ...search, page: search.page + 1 })}
-      >
-        Next
-      </button>
-      <button
-        disabled={locked || !result || (search.page + 1) * 25 >= result.total}
-        onClick={() => setSearch({ ...search, page: Math.ceil(result.total / 25) - 1 })}
-      >
-        Last
-      </button>
       <label>
-        Find on this page{' '}
-        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} />
+        Find in loaded scans{' '}
+        <input
+          type="search"
+          value={find}
+          onChange={(e) => {
+            list.current.scrollTop = 0;
+            setTop(0);
+            setFind(e.target.value);
+          }}
+        />
       </label>
       <div className="list-selection" aria-label="Scan selection">
         <button
-          disabled={locked || !additional.length}
-          title="Add every visible scan on this page to the selection"
+          disabled={locked || !additional.length || additional.length + uids.length > 32}
+          title="Add all matching loaded scans (32 selections maximum)"
           onClick={() => select([...uids, ...additional])}
         >
           Select all shown
@@ -324,9 +379,31 @@ function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPa
         </button>
         <small aria-live="polite">{uids.length} selected</small>
       </div>
-      <ul>
-        {visibleRows.map((r) => (
-          <li key={r.uid}>
+      <ul
+        className="scan-window"
+        ref={list}
+        tabIndex={0}
+        aria-label="Scrollable scans"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setTop(el.scrollTop);
+          if (
+            !locked &&
+            !error &&
+            !find &&
+            el.scrollTop + el.clientHeight >= el.scrollHeight - rowHeight * 3
+          )
+            load();
+        }}
+      >
+        <li aria-hidden="true" style={{ height: start * rowHeight }} />
+        {windowRows.map((r, i) => (
+          <li
+            key={r.uid}
+            aria-posinset={start + i + 1}
+            aria-setsize={visibleRows.length}
+            style={{ height: rowHeight }}
+          >
             <input
               type="checkbox"
               aria-label={'Compare ' + r.scan_id}
@@ -359,17 +436,19 @@ function Catalog({ search, setSearch, uids, select, locked, rev, user, catalogPa
             </button>
           </li>
         ))}
+        <li
+          aria-hidden="true"
+          style={{
+            height: Math.max(0, visibleRows.length - start - windowRows.length) * rowHeight,
+          }}
+        />
       </ul>
+      {cursor.current !== null && (
+        <button disabled={locked || loading} onClick={load}>
+          {error ? 'Retry' : 'Load more scans'}
+        </button>
+      )}
     </section>
-  );
-  return (
-    <>
-      <div className="catalog catalog-page" hidden={!catalogPage} aria-label="Scan catalog">
-        {controls}
-        {catalogPage && results}
-      </div>
-      {!catalogPage && flyout && createPortal(results, flyout)}
-    </>
   );
 }
 
@@ -406,11 +485,11 @@ function Metadata({ uids, metadata, rev }) {
 }
 
 function Workspace({ lock }) {
-  const [page, setPage] = useState('Tiled catalog'),
+  const [page, setPage] = useState('Explore'),
     [inspect, showInspector] = useState(false);
-  const catalogPage = page === 'Tiled catalog';
-  const [drawer, setDrawer] = useState(null),
-    [flyout, setFlyout] = useState(null);
+  const [drawer, setDrawer] = useState(() =>
+    sessionStorage.getItem('smi.scans.pinned') === 'no' ? null : 'pinned',
+  );
   const dock = useRef(null),
     trigger = useRef(null),
     leave = useRef(null);
@@ -423,13 +502,7 @@ function Workspace({ lock }) {
     if (restore) trigger.current?.focus();
   }
   useEffect(() => {
-    dismiss();
-  }, [page]);
-  useEffect(() => {
-    if (catalogPage) return;
     const region = dock.current;
-    // The scan rows are portaled from Catalog. Use the actual DOM boundary so
-    // crossing from the tile into those rows is still inside the hover region.
     const enter = (event) => {
       if (event.pointerType !== 'mouse') return;
       cancelLeave();
@@ -450,9 +523,9 @@ function Workspace({ lock }) {
       region.removeEventListener('pointerenter', enter);
       region.removeEventListener('pointerleave', exit);
     };
-  }, [catalogPage]);
+  }, []);
   useEffect(() => {
-    if (!drawer) return;
+    if (drawer !== 'preview') return;
     const outside = (e) => {
       if (!dock.current?.contains(e.target)) dismiss();
     };
@@ -599,66 +672,72 @@ function Workspace({ lock }) {
       notify(e.message);
     }
   }
+  const control = controls.some(([name]) => name === page);
+  const lastAnalysis = useRef('Explore');
   function changePage(p) {
+    if (pages.some(([name]) => name === p)) lastAnalysis.current = p;
     setPage(p);
     if (p !== 'Explore') setLive(false);
   }
   return (
     <>
       <FinchHeader
-        title="SMI Browser"
-        pageTitle="12-ID · NSLS-II"
+        title="SMI Finch"
         logoUrl=""
         rightSlot={
-          <div className="header-actions">
-            <button className="refresh-data" onClick={() => refresh((n) => n + 1)}>
-              Refresh data
-            </button>
-            <button aria-expanded={inspect} onClick={() => showInspector(!inspect)}>
-              {inspect ? 'Hide' : 'Show'} inspector
-            </button>
-            {session.result && !session.result.user && !challenge && (
-              <>
-                <span>Tiled sign-in required</span>
-                <button disabled={job?.state === 'running'} onClick={() => start('login', {})}>
-                  Microsoft sign-in
-                </button>
-              </>
-            )}
-            <details className="account">
-              <summary>Session</summary>
-              <div>
-                {session.result?.user && (
-                  <>
-                    <span>{session.result.user}</span>
-                    <button
-                      disabled={job?.state === 'running'}
-                      onClick={async () => {
-                        try {
-                          await request('logout');
-                          reset();
-                        } catch (e) {
-                          notify(e.message);
-                        }
-                      }}
-                    >
-                      Tiled logout
-                    </button>
-                  </>
-                )}
-                <button onClick={lock}>Lock workstation</button>
-              </div>
-            </details>
-            <button
-              disabled={!search.ready}
-              onClick={() => {
-                setPage('Explore');
-                setLive(!live);
-              }}
-            >
-              {live ? 'Stop following' : 'Follow newest scan'}
-            </button>
-          </div>
+          <>
+            <WorkspaceModes current={control ? 'Control' : 'Analysis'}
+              change={mode => changePage(mode === 'Control' ? 'QueueServer' : lastAnalysis.current)} />
+            <div className="header-actions">
+              <button className="refresh-data" onClick={() => refresh((n) => n + 1)}>
+                Refresh data
+              </button>
+              <button aria-expanded={inspect} onClick={() => showInspector(!inspect)}>
+                {inspect ? 'Hide' : 'Show'} inspector
+              </button>
+              {session.result && !session.result.user && !challenge && (
+                <>
+                  <span>Tiled sign-in required</span>
+                  <button disabled={job?.state === 'running'} onClick={() => start('login', {})}>
+                    Microsoft sign-in
+                  </button>
+                </>
+              )}
+              <details className="account">
+                <summary>Session</summary>
+                <div>
+                  {session.result?.user && (
+                    <>
+                      <span>{session.result.user}</span>
+                      <button
+                        disabled={job?.state === 'running'}
+                        onClick={async () => {
+                          try {
+                            await request('logout');
+                            reset();
+                          } catch (e) {
+                            notify(e.message);
+                          }
+                        }}
+                      >
+                        Tiled logout
+                      </button>
+                    </>
+                  )}
+                  <button onClick={lock}>Lock workstation</button>
+                </div>
+              </details>
+              <button
+                disabled={!search.ready}
+                onClick={() => {
+                  setPage('Explore');
+                  setLive(!live);
+                }}
+              >
+                {live ? 'Stop following' : 'Follow newest scan'}
+              </button>
+            </div>
+          </>
         }
       />
       <CatalogActivity />
@@ -672,8 +751,33 @@ function Workspace({ lock }) {
         </p>
       )}
       {job && (
-        <p role="status">
-          {job.label}: {job.state} {job.stage} {job.total ? `${job.current}/${job.total}` : ''}{' '}
+        <div className="job-status" role="status">
+          <strong>
+            {job.label}: {job.state}
+          </strong>{' '}
+          {job.elapsed != null && <span>· {job.elapsed} s </span>}
+          {job.state === 'running' && (
+            <>
+              <progress
+                aria-label="Processing progress"
+                max={job.total || 1}
+                value={job.total ? job.current : undefined}
+              />{' '}
+              {job.cancelling ? 'Cancellation requested' : job.stage?.replaceAll('_', ' ')}{' '}
+              {job.total > 0 &&
+                `${job.current}/${job.total} (${Math.round((100 * job.current) / job.total)}%)`}
+            </>
+          )}
+          {job.stages?.length > 0 && (
+            <details>
+              <summary>Processing stages</summary>
+              {job.stages.map(({ stage, seconds }, i) => (
+                <div key={i}>
+                  {seconds} s · {stage.replaceAll('_', ' ')}
+                </div>
+              ))}
+            </details>
+          )}
           {job.error}
           {job.result?.export_error && (
             <ErrorText
@@ -689,82 +793,64 @@ function Workspace({ lock }) {
               Cancel job
             </button>
           )}
-        </p>
+        </div>
       )}
       <ErrorText value={failure || session.error || meta.error || data.error} />
       <div className="workspace">
-        <div className="workspace-sidebar">
-          <nav className="page-rail" aria-label="Workspace pages">
-            <h2>Workspace</h2>
-            {pages.map(([p, Icon]) => (
-              <button
-                key={p}
-                aria-current={p === page ? 'page' : undefined}
-                onClick={() => changePage(p)}
-              >
-                <Icon size={18} aria-hidden="true" />
-                {p}
-                {p === 'Published reductions' && publications.result?.length > 0 && ` (${publications.result.length})`}
-              </button>
-            ))}
-          </nav>
-          <div
-            ref={dock}
-            className="scan-dock"
-            onBlur={(e) => {
-              if (drawer === 'pinned' && !e.currentTarget.contains(e.relatedTarget)) dismiss();
+        <nav className="page-rail" aria-label={control ? 'Control tools' : 'Analysis tools'}>
+          {(control ? controls : pages).map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-current={page === name ? 'page' : undefined}
+              onClick={() => changePage(name)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {name}
+              {name === 'Published reductions' && publications.result?.length > 0 && ` (${publications.result.length})`}
+            </button>
+          ))}
+        </nav>
+        <div hidden={control || page === 'Derived logbook'} ref={dock} className={'scan-sidebar ' + (drawer || 'collapsed')}>
+          <button
+            className="scans-tile"
+            ref={trigger}
+            aria-controls="scan-panel"
+            aria-expanded={Boolean(drawer)}
+            onClick={() => {
+              cancelLeave();
+              sessionStorage.setItem('smi.scans.pinned', drawer === 'pinned' ? 'no' : 'yes');
+              setDrawer(drawer === 'pinned' ? null : 'pinned');
             }}
           >
-            <button
-              className="scans-tile"
-              ref={trigger}
-              aria-controls={catalogPage ? 'scan-results' : 'scans-flyout'}
-              aria-expanded={catalogPage || Boolean(drawer)}
-              onClick={() => {
-                cancelLeave();
-                if (catalogPage)
-                  document.getElementById('scan-results')?.scrollIntoView({ block: 'nearest' });
-                else setDrawer((prev) => (prev === 'pinned' ? null : 'pinned'));
+            <b>{drawer === 'pinned' ? 'Collapse scans' : 'Pin scans'}</b>
+            <span>{uids.length} selected</span>
+            {uid && (
+              <small title={uid}>
+                {meta.result?.metadata?.start?.scan_id != null
+                  ? `#${meta.result.metadata.start.scan_id}`
+                  : uid.slice(0, 8)}{' '}
+                {meta.result?.metadata?.start?.sample_name}
+              </small>
+            )}
+          </button>
+          <div id="scan-panel" hidden={!drawer}>
+            <Catalog
+              session={session}
+              search={search}
+              setSearch={(s) => {
+                setSearch(s);
+                select([]);
               }}
-            >
-              <ListChecks aria-hidden="true" />
-              <b>Scans</b>
-              <span>{uids.length} selected</span>
-              {uid && (
-                <small title={uid}>
-                  {meta.result?.metadata?.start?.scan_id != null
-                    ? `#${meta.result.metadata.start.scan_id}`
-                    : uid.slice(0, 8)}{' '}
-                  {meta.result?.metadata?.start?.sample_name}
-                </small>
-              )}
-            </button>
-            <div id="scans-flyout" className="scan-flyout catalog" hidden={catalogPage || !drawer}>
-              <div className="actions">
-                <button onClick={() => changePage('Tiled catalog')}>Edit catalog search</button>
-                <button onClick={() => dismiss(true)}>Close</button>
-              </div>
-              <div ref={setFlyout} />
-            </div>
+              uids={uids}
+              select={select}
+              locked={live}
+              rev={revision}
+            />
           </div>
         </div>
         <main>
           <h2>{page}</h2>
-          <Catalog
-            catalogPage={catalogPage}
-            flyout={flyout}
-            user={session.result?.user}
-            search={search}
-            setSearch={(s) => {
-              setSearch(s);
-              select([]);
-            }}
-            uids={uids}
-            select={select}
-            locked={live}
-            rev={revision}
-          />
-          {!catalogPage && !['QueueServer', 'Derived logbook', 'Acquire'].includes(page) && uid && (
+          {!control && page !== 'Derived logbook' && uid && (
             <p>
               {uid} · {uids.length} selected{' '}
               {streams.length > 0 && (
@@ -784,10 +870,10 @@ function Workspace({ lock }) {
             <DerivedLogbook key={sessionRev} revision={revision} />
           ) : BEAMLINE_BUILD && page === 'QueueServer' ? (
             <iframe title="Live Finch QueueServer controls" src="/qserver" className="qserver-frame" />
-          ) : catalogPage ? null : page === 'Collection' ? (
+          ) : page === 'Collection' ? (
             <Collection items={items} setItems={setItems} rev={revision} notify={notify} />
           ) : !uid ? (
-            <p>Select a scan from the catalog.</p>
+            <p>Select a scan in the Scans panel.</p>
           ) : (
             <>
               {page === 'Metadata' && (
@@ -873,7 +959,7 @@ function Workspace({ lock }) {
             </>
           )}
         </main>
-        {inspect && (
+        {inspect && !control && (
           <aside>
             <h2>Run inspector</h2>
             <code>{uid || 'No scan selected'}</code>
@@ -908,7 +994,8 @@ function App() {
     );
   return (
     <main>
-      <h1>SMI Browser</h1>
+      <WorkspaceModes current="Analysis" />
+      <h1>SMI Finch · Analysis</h1>
       <form
         onSubmit={async (e) => {
           e.preventDefault();

@@ -28,7 +28,7 @@ export default function PeakMaps({ uid, ds, rev }) {
   for (const k of keys) channels[k] = columns[k];
   const names = Object.keys(channels);
   const [palette, setPalette] = useState('Viridis'),
-    [logColor, setLogColor] = useState(false),
+    [logColor, setLogColor] = useState(true),
     [equal, setEqual] = useState(false);
   const ids = layers.map((layer, i) => layer.source ?? (i === 0 ? names[0] : ''));
   const traces = ids.filter(Boolean).map((k) =>

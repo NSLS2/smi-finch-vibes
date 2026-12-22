@@ -46,6 +46,25 @@ class DataFrameClient:
         return self.frame.copy()
 
 
+class Field:
+    def __init__(self, values):
+        self.values = np.asarray(values)
+        self.shape = self.values.shape
+        self.dtype = self.values.dtype
+
+    def read(self, slice=None):
+        return self.values if slice is None else self.values[slice]
+
+
+def xrr_data():
+    alpha = np.arange(12) / 10
+    attenuation = np.repeat([100., 1.], 6)
+    raw = np.exp(-alpha) / attenuation / np.repeat([1.6, 1.], 6)
+    return {'incident_angle': Field(alpha), 'pil2M_stats1_total': Field(raw),
+            'attenuation_attenuation_factor': Field(attenuation),
+            'energy_energy': Field(np.full(12, 11000.))}
+
+
 class Stream(dict):
     @property
     def base(self):

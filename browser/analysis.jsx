@@ -4,6 +4,8 @@ import { download, ErrorText, Plot, request, Select, Table, Tree, useData } from
 import PeakMaps from './peaks';
 import CompareIQ from './comparison';
 import GeometryOptions from './parameters';
+import TechniqueProcess from './TechniqueProcess';
+import ProcessedMap, { FrameStrip, useFrameData } from './ProcessedMap';
 
 export function Primary({ columns, frame, setFrame, compact = false, compare = [], stream, rev }) {
   const keys = Object.keys(columns),
@@ -1098,7 +1100,46 @@ export function Baselines({ uids, rev }) {
   );
 }
 
-export function Process({
+export function Process(props) {
+  const { recipe, setRecipe } = props;
+  const technique = recipe.technique || 'Transmission';
+  return (
+    <>
+      <Select
+        label="Technique"
+        value={technique}
+        options={[
+          'Transmission',
+          'Grazing incidence',
+          'GIWAXS',
+          'GISAXS',
+          'XRR',
+          'NEXAFS',
+          'CD-SAXS',
+          'Transmission · sectors & series',
+        ]}
+        set={(value) =>
+          setRecipe((prev) => ({
+            ...prev,
+            technique: value,
+            geometry: value === 'Grazing incidence' ? 'grazing' : 'transmission',
+          }))
+        }
+      />
+      {['Transmission', 'Grazing incidence'].includes(technique) ? (
+        <StandardProcess key={technique} {...props} />
+      ) : (
+        <TechniqueProcess
+          {...props}
+          key={technique}
+          technique={technique.split(' ')[0].toLowerCase().replace('-', '')}
+        />
+      )}
+    </>
+  );
+}
+
+function StandardProcess({
   uids,
   rev,
   start,
@@ -1118,7 +1159,12 @@ export function Process({
     json = recipe[geometry];
   const setJson = (text) => setRecipe((prev) => ({ ...prev, [geometry]: text }));
   const [frame, setFrame] = useState('');
-  const data = useData('products', { uid, frame: frame === '' ? null : Number(frame) }, rev);
+  const data = useFrameData(
+    'products',
+    { uid },
+    { frame: frame === '' ? null : Number(frame) },
+    rev,
+  );
   const [standard, setStandard] = useState(''),
     [detector, setDetector] = useState('saxs'),
     [fit, setFit] = useState(null);
@@ -1129,8 +1175,7 @@ export function Process({
   }, [chosen, detector, uid]);
   useEffect(() => setFit(null), [uid, rev, detector, chosen, json]);
   const [peaks, showPeaks] = useState(false);
-  const [compare, setCompare] = useState(false),
-    [band, setBand] = useState('Horizontal cut');
+  const [compare, setCompare] = useState(false);
   const [skip, setSkip] = useState(false);
   const [cache, setCache] = useState(null);
   const [skipCollected, setSkipCollected] = useState(false),
@@ -1223,15 +1268,6 @@ export function Process({
   }
   return (
     <>
-      <Select
-        label="Geometry"
-        value={geometry}
-        set={(g) => {
-          setRecipe((prev) => ({ ...prev, geometry: g }));
-          setFit(null);
-        }}
-        options={['transmission', 'grazing']}
-      />
       <div className="actions">
         {(geometry === 'transmission'
           ? [
@@ -1345,11 +1381,16 @@ export function Process({
           <div className="image-grid">
             {Object.entries(gallery.result || {})
               .filter(([, v]) => v)
-              .map(([id, { x, y, z }]) => (
-                <Plot
+              .map(([id, { x, y, z, name }]) => (
+                <ProcessedMap
                   key={id}
-                  traces={[{ type: 'heatmap', x, y, z }]}
-                  layout={{ title: { text: id } }}
+                  x={x}
+                  y={y}
+                  z={z}
+                  title={`${id} · ${name}`}
+                  xlabel={name === 'qxy / qz' ? 'qxy (nm⁻¹)' : 'q (nm⁻¹)'}
+                  ylabel={name === 'qxy / qz' ? 'qz (nm⁻¹)' : 'χ (°)'}
+                  source={{ uid: id, name, frame: null, rev }}
                 />
               ))}
           </div>
@@ -1381,29 +1422,22 @@ export function Process({
         Clear processed history
       </button>
       <p>To export a completed reduction, open Export.</p>
-      <label>
-        Result frame (blank = merged){' '}
-        <input type="number" min="0" value={frame} onChange={(e) => setFrame(e.target.value)} />
-      </label>
       <ErrorText value={data.error} />
+      {data.error && frame !== '' && <button onClick={() => setFrame('')}>Return to merged</button>}
       {data.result && (
         <>
-          <Select
-            label="Draw analysis band"
-            options={[
-              'Horizontal cut',
-              'Vertical cut',
-              ...(data.result.maps['q / chi'] ? ['Calibration window'] : []),
-              ...(data.result.maps['q / frame'] ? ['Peak range'] : []),
-            ]}
-            value={band}
-            set={setBand}
-          />
           <ResultPlots
+            source={{ uid, frame: data.displayed.frame, rev }}
             data={data.result}
-            band={band}
+            frames={{
+              count: data.result.frame_count,
+              value: frame === '' ? -1 : Number(frame),
+              displayed: data.displayed.frame ?? -1,
+              loading: data.loading,
+              set: (i) => setFrame(i < 0 ? '' : String(i)),
+            }}
             settings={settings}
-            onBand={(name, s) => {
+            onBand={(name, band, s) => {
               if (!settings) return;
               if (band === 'Calibration window') {
                 setWindowQ([Math.min(s.x0, s.x1), Math.max(s.x0, s.x1)]);
@@ -1425,7 +1459,7 @@ export function Process({
                   },
                 ]);
               } else {
-                const h = band === 'Horizontal cut',
+                const h = band === 'Horizontal',
                   a = h ? s.y0 : s.x0,
                   b = h ? s.y1 : s.x1;
                 const target = {
@@ -1446,8 +1480,8 @@ export function Process({
             <details open={Boolean(settings.peak_fits?.length || settings.line_cuts?.length)}>
               <summary>Edit analysis bands</summary>
               <p>
-                Draw a rectangle on a map, or edit the numerical definitions below. Apply to the
-                existing result without repeating detector integration.
+                Use Add to recipe on a horizontal or vertical cut, or edit the definitions below.
+                Apply to the existing result without repeating detector integration.
               </p>
               {['peak_fits', 'line_cuts'].map((k) => (
                 <div key={k}>
@@ -1667,7 +1701,7 @@ export function Process({
   );
 }
 
-function ResultPlots({ data, band, onBand, settings }) {
+function ResultPlots({ data, frames, onBand, settings, source }) {
   const [power, setPower] = useState(0),
     [logX, setLogX] = useState(false),
     [logY, setLogY] = useState(false);
@@ -1680,6 +1714,12 @@ function ResultPlots({ data, band, onBand, settings }) {
   }));
   return (
     <>
+      {!data.map_frames && frames?.count > 0 && (
+        <>
+          <FrameStrip {...frames} label="I(q) frame" />
+          <small>Only 1D frames are available. The maps show the full reduction.</small>
+        </>
+      )}
       {traces.length > 0 && (
         <>
           <label>
@@ -1709,12 +1749,21 @@ function ResultPlots({ data, band, onBand, settings }) {
         </>
       )}
       {Object.entries(data.maps).map(([name, { x, y, z }]) => (
-        <Plot
-          key={name}
-          traces={[{ type: 'heatmap', x, y, z }]}
-          onBox={
-            onBand && (name === 'q / frame') === (band === 'Peak range') ? (s) => onBand(name, s) : undefined
+        !source ? <Plot key={name} traces={[{type:'heatmap',x,y,z}]} layout={{title:{text:name}}}/> :
+        <ProcessedMap
+          key={`${source.uid}/${name}/${source.rev}`}
+          x={x}
+          y={y}
+          z={z}
+          title={name}
+          source={{ ...source, name, frame: data.map_frames ? source.frame : null }}
+          frames={data.map_frames && name !== 'q / frame' ? frames : null}
+          xlabel={name === 'qxy / qz' ? 'qxy (nm⁻¹)' : 'q (nm⁻¹)'}
+          ylabel={name === 'qxy / qz' ? 'qz (nm⁻¹)' : name === 'q / frame' ? 'Frame' : 'χ (°)'}
+          rangeTool={
+            name === 'q / frame' ? 'Peak range' : name === 'q / chi' ? 'Calibration window' : null
           }
+          onBand={(kind, s) => onBand(name, kind, s)}
           layout={{
             title: { text: name },
             shapes:
@@ -1793,7 +1842,7 @@ export function TiledExport({ uids, start, rev, busy }) {
     <p>Export creates a new revision for each selected scan, with the access tags of its source run.</p>
     <ul>{uids.map(uid => <li key={uid}><code>smi/processed/{uid}</code></li>)}</ul>
     <ErrorText value={preview.error} />
-    {preview.result && !preview.result.has_writer && <p>Export requires the SMI writing workstation.</p>}
+    {preview.result && !preview.result.has_writer && <p>{preview.result.compatible ? 'Export requires the SMI writing workstation.' : 'This smi-tiled checkout lacks the workstation publishing API.'}</p>}
     {!!preview.result?.unavailable.length && <p>Process these scans in transmission geometry in this session first: {preview.result.unavailable.join(', ')}</p>}
     <button disabled={!ready || preview.loading || busy} onClick={() => {
       if (window.confirm(`Publish new revisions for ${uids.length} selected scan(s) to smi/processed?`))

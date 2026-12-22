@@ -5,6 +5,7 @@ maps and derived datasets. Only the default adapter uses smi-tiled conventions.
 """
 
 import science
+import techniques
 import pandas as pd
 from copy import copy
 from concurrent.futures import CancelledError
@@ -20,6 +21,15 @@ class SmiTiledBackend:
     name = "smi-tiled"
 
     reduce = staticmethod(science.reduction)
+    workflow = staticmethod(techniques.reduce)
+    workflow_preview = staticmethod(techniques.preview)
+    workflow_profile = staticmethod(techniques.workflow_profile)
+    profile = staticmethod(science.result_profile)
+    @staticmethod
+    def workflow_export(ds, path):
+        from smi_tiled import export_dataset
+        export_dataset(ds, path)
+
     save = staticmethod(science.cache_result)
     calibrate = staticmethod(science.calibrate)
     export = staticmethod(science.export_zip)
@@ -58,12 +68,12 @@ class SmiTiledBackend:
 
     def map_preview(self, result):
         if hasattr(result, "summed"):
-            return science.image_data(result.summed.T, result.qxy_grid, result.qz_grid)
+            return dict(science.image_data(result.summed.T, result.qxy_grid, result.qz_grid), name='qxy / qz')
         ds = result.merged_qchi
         if ds is not None:
-            return science.image_data(
+            return dict(science.image_data(
                 ds.intensity.transpose("chi", "q"), ds.q.values, ds.chi.values
-            )
+            ), name='q / chi')
 
     def curve(self, result):
         iq = getattr(result, "merged_iq", None)

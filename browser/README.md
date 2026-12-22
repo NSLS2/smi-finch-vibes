@@ -1,7 +1,7 @@
 # SMI Browser Finch
 
 Single-user SMI workstation for searching Tiled, inspecting frames, reducing
-transmission/GI scans and exporting results. All eight analysis pages are React
+scans across techniques and exporting results. The analysis pages are React
 views. Finch provides the header; Plotly renders locally. FastAPI serves the
 application and calls the existing Python data and reduction libraries. No
 Panel server, embedded classic view, Bokeh document or external plot CDN.
@@ -53,7 +53,7 @@ and built library in `../frontend` (`FINCH_FRONTEND` can override this).
 
 ## Acquire
 
-Open **Workspace → Acquire** in the same `pixi run local-browser` session.
+Open **Control → Acquire** in the same `pixi run local-browser` session.
 This React tab uses the browser's FastAPI process, local password and existing
 `QSERVER_HTTP_SERVER_URI` / `QSERVER_HTTP_SERVER_API_KEY`. No Panel app,
 second port, separate acquisition interpreter or Tiled sign-in is involved.
@@ -125,7 +125,7 @@ part of this slice. No live operation uses a local RunEngine.
 
 ## Live QueueServer controls
 
-Select **Workspace → QueueServer** after unlocking the workstation. No Tiled
+Select **Control → QueueServer** after unlocking the workstation. No Tiled
 sign-in or selected scan is required. The tile shows the manager, queued and
 running plans and history on the left. Switch between **Add Item**, **Console
 output** and **Settings** on the right without losing a draft. The toolbar beside
@@ -149,7 +149,7 @@ the tile stops the view; it does not stop a plan already running.
 
 ## Working with scans
 
-**Workspace → Derived logbook** browses `smi/derived` newest first using the
+**Analysis → Derived logbook** browses `smi/derived` newest first using the
 same Tiled reader as the scan catalog. It works without selecting a scan.
 Click a task or product to read all its recorded metadata (including parameters
 and results when present); click a stored variable to inspect its values.
@@ -158,14 +158,13 @@ Scroll the compact entry list to load older records automatically, or choose
 Use the `smi/derived` breadcrumb to return to your place, or **Refresh data**
 to start again at the newest entries.
 
-1. Start in **Tiled catalog** and browse **cycle → proposal → project → scans**. Each level shows matching
+1. In **Analysis**, use the filters at the top of the Scans panel to browse **cycle → proposal → project → scans**. Each level shows matching
    scans and the choices beneath it. The initial cycle is the current facility
    cycle, or the remembered choice in this browser session. **Search**
-   refines that scope; **Find on this page** filters just the current 25 rows.
+   refines that scope; **Find in loaded scans** filters the results already fetched. Scroll near the bottom for another 25 scans, or use **Load more scans**.
    **Select newest matching scans** takes a bounded selection across pages.
    Click a scan to select it; check additional scans for comparison. On analysis
-   pages, hover over **Scans** below the workspace tiles to preview the same results,
-   or click it to keep the picker open. Escape or **Close** dismisses it.
+   pages, use **Collapse scans** to reclaim the column, hover to preview it, or use **Pin scans** to keep it beside the current analysis tool.
 2. **Metadata**, **Primary** and **Baseline / Config** show the selected data.
    The first selected UID is primary. Choose the stream explicitly for per-arc
    data. In **Explore**, click a scalar point to move the detector cursor.
@@ -173,13 +172,13 @@ to start again at the newest entries.
    line profiles use the original pixel values. Draw rectangles with Plotly's
    toolbar, name them, then compute. A draft doesn't replace a cached ROI until
    you save definitions or compute. **Grid** pages through frames.
-3. **Process** runs the smi-tiled reducer for the **whole UID**, using its own
-   stream/geometry resolution. The scalar/Explore stream selector does not
-   override this. Set geometry and bin counts; use the parameter editor for
+3. **Process** uses smi-tiled's own stream and geometry resolution. The
+    scalar/Explore stream selector does not override this. For **Transmission**
+    and **Grazing incidence**, set bin counts and use the parameter editor for
    masks, line cuts, peak definitions and advanced kwargs. Batch processing uses
    the same settings for all selected UIDs. Cancellation stops at the next
    progress checkpoint. Earlier completed scans remain available.
-4. Draw analysis bands on reduced maps to extract cuts or fit peaks without
+4. Draw cuts on reduced maps or select peak ranges without
    repeating integration. **Compare I(q) curves** lets you sample reference and
    probe q values, normalize at the reference and offset curves into a waterfall.
    Frame and scan comparisons use the same controls. Add reduced scans to
@@ -195,6 +194,44 @@ to start again at the newest entries.
    latest revision, or choose an earlier one by timestamp and revision ID.
    Leave Frame blank for merged curves and maps; select a frame for detector
    maps and radial profiles. Browsing does not replace your local Process result.
+
+### Technique datasets in Process
+
+Use the sibling `smi-tiled` checkout containing `reduce_all` and `export_dataset`.
+These APIs are required for the new techniques, independently of the beamline
+publishing API (`UploadSession(reader=...)` with `close()`). A checkout with
+only the early upload stub can still analyze data and download local results.
+Choose **GIWAXS**, **GISAXS**, **XRR**, **NEXAFS**, **CD-SAXS** or **Transmission ·
+sectors & series**. The primary run is the default. Explicitly opt into a group
+only when scans belong to one scientific condition, in the intended order.
+Frames and raw detector ROIs use zero-based, stop-exclusive bounds. Enter
+comma-separated numbers in the form; use arrays in the advanced JSON editor.
+
+Choose **Product** to inspect maps, frame contributions, sectors, XRR factors,
+yield, order fits and other returned variables. Map previews sample at most
+400 × 400 points; curves sample at most 10,000. Use **Download dataset** before
+the next workflow job to retain the full result. Restore it with
+`smi_tiled.load_dataset(path)`. These datasets are separate from the standard
+transmission/grazing Collection and ZIP export.
+
+The progress bar shows reported steps, or activity when the reducer supplies
+no total. Expand **Processing stages** for elapsed times. Cancellation takes
+effect at the next callback or when a non-reporting library call returns.
+
+All processed heatmaps use the same toolbar. Turn off **Log color** to see
+zero or negative values. Scrub a stack with the slider, arrow buttons or
+zero-based frame index. **Merged** returns to the aggregate when available.
+An **I(q) frame** slider changes only curves if no detector map stack was saved.
+
+**Horizontal** and **Vertical** start at the middle of the map. Click or use
+the position slider to move the cut, set a width in source bins, or drag a
+band to average all bin centers inside its bounds. **Straight line** samples
+along a drag using bilinear interpolation and distance in source bins. The
+profile uses finite, full-resolution values regardless of color scaling.
+Hover for both axis coordinates. **Pin curve** holds a reference as you scrub;
+**Save CSV** downloads the current profile. **Inspect** restores zoom. Standard
+reductions also support **Add to recipe** for compatible axis-aligned cuts and
+the rectangle tool for peak ranges and calibration windows.
 
 ### Who can write proposal files?
 

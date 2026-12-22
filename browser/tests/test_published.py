@@ -6,7 +6,7 @@ import published
 from beamline_server import application
 from examples import synthetic_result
 from server import Workstation
-from smi_tiled.upload import UploadSession
+import smi_tiled.upload
 
 
 def test_publication_history_excludes_partial_revisions():
@@ -35,7 +35,15 @@ def test_only_confirmed_export_publishes_in_memory_result(monkeypatch):
         uploads.append(result.uid)
         return SimpleNamespace(catalog_url='published')
 
-    monkeypatch.setattr(UploadSession, 'upload', upload)
+    class Writer:
+        def __init__(self, reader):
+            self.reader = reader
+
+        def close(self):
+            pass
+
+    Writer.upload = upload
+    monkeypatch.setattr(smi_tiled.upload, 'UploadSession', Writer)
     monkeypatch.setattr(ws, 'start', lambda label, work: work(lambda *args: None))
     args = {'uids': ['uid']}
     with TestClient(application('offline', ws)) as client:
@@ -47,4 +55,7 @@ def test_only_confirmed_export_publishes_in_memory_result(monkeypatch):
         assert client.post('/api/tiled-export', json=args).status_code == 400
         assert uploads == []
         assert client.post('/api/tiled-export', json=dict(args, confirm=True)).json()['published'] == {'uid': 'published'}
+        monkeypatch.setattr(smi_tiled.upload, 'UploadSession', lambda tiled_uri, catalog: None)
+        assert not client.post('/api/tiled-export-preview', json=args).json()['has_writer']
+        assert client.post('/api/tiled-export', json=dict(args, confirm=True)).status_code == 400
     assert uploads == ['uid']

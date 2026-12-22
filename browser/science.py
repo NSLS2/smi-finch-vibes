@@ -332,14 +332,97 @@ def reduction(uid, geometry, settings, progress):
     )
 
 
+def map_profile(array, x, y, data):
+    """Sample source bins, not the decimated or log-transformed screen image."""
+    from scipy.ndimage import map_coordinates
+
+    width = int(data.get('width', 1))
+    points = np.asarray(data['line'], dtype=float)
+    if not 1 <= width <= 100 or points.shape != (4,) or not np.isfinite(points).all():
+        raise ValueError('Choose two endpoints and a width of 1–100 bins')
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    def indices(axis, ends):
+        bins = np.arange(len(axis))
+        if axis[0] > axis[-1]:
+            axis, bins = axis[::-1], bins[::-1]
+        if not np.isfinite(axis).all() or np.any(np.diff(axis) <= 0):
+            raise ValueError('A line profile requires monotonic map coordinates')
+        return np.interp(ends, axis, bins)
+
+    x0, x1 = indices(x, points[::2])
+    y0, y1 = indices(y, points[1::2])
+    if data['tool'] in ('Horizontal', 'Vertical'):
+        horizontal = data['tool'] == 'Horizontal'
+        axis, cross, center = (x, y, y0) if horizontal else (y, x, x0)
+        # An explicitly drawn band includes the source bin centers inside it.
+        # A click instead selects a width in source bins, clipped at the edge.
+        if data.get('band'):
+            low, high = sorted(points[1::2] if horizontal else points[::2])
+            bins = np.flatnonzero((cross >= low) & (cross <= high))
+            if not bins.size:
+                bins = [int(np.argmin(abs(cross - (low + high) / 2)))]
+            first, stop = int(bins[0]), int(bins[-1]) + 1
+        else:
+            first = int(np.floor(center + .5)) - width // 2
+            first, stop = max(0, first), min(len(cross), first + width)
+        strip = array[first:stop, :] if horizontal else array[:, first:stop].T
+        strip = np.asarray(strip, dtype=float)
+        valid = np.isfinite(strip)
+        count = valid.sum(axis=0)
+        signal = np.where(valid, strip, 0).sum(axis=0)
+        mean = np.divide(signal, count, out=np.full(len(axis), np.nan), where=count > 0)
+        center = (cross[first] + cross[stop - 1]) / 2
+        centers = np.full(len(axis), center)
+        coords = (axis, centers) if horizontal else (centers, axis)
+        return dict(x=axis, y=mean, coordinates=np.column_stack(coords),
+                    bounds=[cross[first], cross[stop-1]], bins=stop-first)
+    length = np.hypot(x1 - x0, y1 - y0)
+    if length == 0:
+        raise ValueError('Choose a nonzero line')
+    n = min(16384, int(np.ceil(length)) + 1)
+    cols, rows = np.linspace(x0, x1, n), np.linspace(y0, y1, n)
+    offsets = np.arange(width)[:, None] - (width - 1) / 2
+    coords = [rows + offsets * (x1 - x0) / length, cols - offsets * (y1 - y0) / length]
+    # Ignore unsupported bins rather than treating them as zero or replicating edges.
+    a = np.asarray(array, float)
+    valid = np.isfinite(a)
+    counts = map_coordinates(valid.astype(float), coords, order=1).sum(axis=0)
+    values = map_coordinates(np.where(valid, a, 0), coords, order=1).sum(axis=0)
+    mean = np.divide(values, counts, out=np.full(n, np.nan), where=counts > 0)
+    xx = np.interp(cols, np.arange(len(x)), x)
+    yy = np.interp(rows, np.arange(len(y)), y)
+    return dict(x=np.linspace(0, length, n), y=mean, coordinates=np.column_stack([xx, yy]))
+
+
+def result_maps(result, frame):
+    if hasattr(result, 'summed'):
+        image = result.summed if frame is None else result.frames[frame]
+        yield 'qxy / qz', np.asarray(image).T, result.qxy_grid, result.qz_grid
+    elif frame is None or not getattr(result, 'per_frame_qchi', None):
+        ds = result.merged_qchi
+        if ds is not None:
+            yield 'q / chi', ds.intensity.transpose('chi', 'q'), ds.q.values, ds.chi.values
+        stack = getattr(result, 'per_frame_iq', None)
+        if stack is not None:
+            yield 'q / frame', stack.I.transpose('frame', 'q'), stack.q.values, stack.frame.values
+    else:
+        for name, ds in (getattr(result, 'per_frame_qchi', None) or {}).items():
+            da = ds.intensity.isel(frame=frame).transpose('chi', 'q')
+            yield name, da, da.q.values, da.chi.values
+
+
+def result_profile(result, data):
+    for name, array, x, y in result_maps(result, data.get('frame')):
+        if name == data['name']:
+            return map_profile(array, x, y, data)
+    raise ValueError('Map unavailable; refresh the result')
+
+
 def products(result, frame=None):
     curves, maps = {}, {}
-    if hasattr(result, "summed"):
-        data = result.summed if frame is None else result.frames[frame]
-        maps["qxy / qz"] = image_data(
-            np.asarray(data).T, result.qxy_grid, result.qz_grid
-        )
-    else:
+    for name, array, x, y in result_maps(result, frame):
+        maps[name] = image_data(array, x, y)
+    if not hasattr(result, 'summed'):
         iq = result.merged_iq if frame is None else result.per_frame_iq
         if iq is not None:
             if frame is not None:
@@ -347,15 +430,6 @@ def products(result, frame=None):
             for name in ("I", "saxs_I", "waxs_I"):
                 if name in iq:
                     curves[name] = dict(x=iq.q.values, y=iq[name].values)
-        qchi = result.merged_qchi
-        if frame is None and qchi is not None:
-            maps["q / chi"] = image_data(
-                qchi.intensity.transpose("chi", "q"), qchi.q.values, qchi.chi.values
-            )
-        elif frame is not None:
-            for label, ds in (getattr(result, "per_frame_qchi", None) or {}).items():
-                da = ds.intensity.isel(frame=frame).transpose("chi", "q")
-                maps[label] = image_data(da, da.q.values, da.chi.values)
     extra = {}
     for name, ds in (getattr(result, "line_cuts", None) or {}).items():
         if "frame" in ds.dims:
@@ -369,11 +443,13 @@ def products(result, frame=None):
     if peaks is not None:
         extra["peak fits"] = peaks.to_dict(data="list")
     stack = getattr(result, "per_frame_iq", None)
-    if stack is not None and frame is None:
-        maps["q / frame"] = image_data(
-            stack.I.transpose("frame", "q"), stack.q.values, stack.frame.values
-        )
-    return dict(curves=curves, maps=maps, derived=extra)
+    lengths = [ds.sizes['frame'] for ds in (getattr(result, 'per_frame_qchi', None) or {}).values()]
+    if stack is not None:
+        lengths.append(stack.sizes['frame'])
+    if hasattr(result, 'summed'):
+        lengths.append(len(result.frames))
+    return dict(curves=curves, maps=maps, derived=extra, frame_count=min(lengths, default=0),
+                map_frames=bool(hasattr(result, 'summed') or getattr(result, 'per_frame_qchi', None)))
 
 
 def curve_fit_data(x, y, kind):

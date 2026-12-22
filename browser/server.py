@@ -48,6 +48,7 @@ class Workstation:
         self.catalog = None
         self.browse_runs = OrderedDict()
         self.results = {}
+        self.workflow_result = None
         self.lock = threading.RLock()
         self.cancel = threading.Event()
         self.job = {"state": "idle"}
@@ -76,6 +77,7 @@ class Workstation:
             self.catalog.context.close()
         self.catalog = None
         self.results.clear()
+        self.workflow_result = None
         self.preview = None
         self.history.clear()
 
@@ -97,27 +99,29 @@ class Workstation:
         if self.job["state"] == "running":
             raise ValueError("Finish or cancel the current job first")
         self.cancel = threading.Event()
-        self.job = {"state": "running", "label": label}
+        self.started = monotonic()
+        self.job = {"state": "running", "label": label, "stages": []}
 
         def progress(stage, current, total):
             if self.cancel.is_set():
                 raise CancelledError()
             with self.lock:
+                if stage != self.job.get('stage'):
+                    stages = self.job['stages']
+                    stages.append(dict(stage=stage, seconds=round(monotonic() - self.started, 1)))
+                    del stages[:-32]
                 self.job.update(stage=stage, current=current, total=total)
 
         def run():
             try:
                 value = work(progress)
-                with self.lock:
-                    self.job = dict(label=label, state="complete", result=value)
+                outcome = dict(state="complete", result=value)
             except CancelledError:
-                with self.lock:
-                    self.job = dict(label=label, state="cancelled")
+                outcome = dict(state="cancelled")
             except Exception as exc:
-                with self.lock:
-                    self.job = dict(
-                        label=label, state="failed", error=public_error(exc)
-                    )
+                outcome = dict(state="failed", error=public_error(exc))
+            with self.lock:
+                self.job.update(**outcome, elapsed=round(monotonic() - self.started, 1))
 
         threading.Thread(target=run, daemon=True, name="smi-analysis").start()
         return self.job.copy()
@@ -125,6 +129,8 @@ class Workstation:
     def dispatch(self, action, data):
         if action == 'derived-logbook':
             return derived_logbook.browse(self.cat(), data.get('path', []), data.get('page', 0))
+        if action in ('workflow', 'workflow-preview', 'workflow-download', 'workflow-profile'):
+            return self.workflow_action(action, data)
         if action in (
             "baselines",
             "metadata-list",
@@ -151,6 +157,8 @@ class Workstation:
         if action in ("reduce", "export", "collection-export", "export-preview"):
             return self.batch_action(action, data)
         if action == "job":
+            if self.job['state'] == 'running':
+                return dict(self.job, elapsed=round(monotonic() - self.started, 1), cancelling=self.cancel.is_set())
             return self.job.copy()
         if action == "clear-history":
             if self.job["state"] == "running":
@@ -194,6 +202,11 @@ class Workstation:
         if action == "cancel":
             self.cancel.set()
             return {}
+        if action == 'result-profile':
+            stored = self.restore(sci.key(data['uid']))
+            if not stored:
+                raise ValueError('Process this scan first')
+            return self.backend.profile(stored[0], data)
         if action == "unlock":
             return {}
         if action == "fit":
@@ -312,6 +325,54 @@ class Workstation:
             else:
                 out[uid] = sci.baseline(self.browse(uid).run)
         return out
+
+    def workflow_action(self, action, data):
+        uids = selected_uids(data)
+        technique = data['technique']
+        if action == 'workflow':
+            settings = data.get('settings', {})
+
+            def work(progress):
+                runs = []
+                for i, uid in enumerate(uids):
+                    progress('Resolving scans', i, len(uids))
+                    with self.lock:
+                        run = self.browse(uid).run
+                        if not (run.metadata.get('start') or {}).get('uid'):
+                            raise ValueError(
+                                f'Cannot reduce {uid}: Tiled run metadata is missing start.uid.'
+                            )
+                        runs.append(run)
+                progress('Reducing ' + technique.upper(), 0, None)
+                ds = self.backend.workflow(runs, technique, settings, self.cat(), progress)
+                with self.lock:
+                    progress('Preparing products', 1, 1)
+                    self.workflow_result = (uids, technique, settings, ds, uuid4().hex)
+                return {'technique': technique, 'scans': len(uids), 'dimensions': dict(ds.sizes), 'products': list(ds.data_vars)}
+
+            job = self.start('Technique reduction', work)
+            self.workflow_result = None
+            return job
+        if not self.workflow_result or self.workflow_result[:2] != (uids, technique):
+            if action == 'workflow-preview':
+                return None
+            raise ValueError('Process this selection first')
+        _, _, settings, ds, version = self.workflow_result
+        if action == 'workflow-preview':
+            return dict(self.backend.workflow_preview(ds, technique, data.get('name'), int(data.get('index', 0))),
+                        settings=settings, version=version)
+        if version != data.get('version'):
+            raise ValueError('Results changed; refresh before downloading')
+        if action == 'workflow-profile':
+            return self.backend.workflow_profile(ds, technique, data)
+        folder = TemporaryDirectory()
+        path = Path(folder.name) / 'dataset.npz'
+        try:
+            self.backend.workflow_export(ds, path)
+            return FileResponse(path, filename='dataset.npz', background=BackgroundTask(folder.cleanup))
+        except Exception:
+            folder.cleanup()
+            raise
 
     def catalog_action(self, action, data):
         if action == "session":

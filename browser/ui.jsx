@@ -53,7 +53,17 @@ export async function request(action, data = {}, signal) {
       },
       body: JSON.stringify(data),
     });
-    if (!response.ok) throw Error((await response.json()).detail || `HTTP ${response.status}`);
+    if (!response.ok) {
+      const { detail } = await response.json();
+      // Older servers route unknown workflow actions to the single-uid handler.
+      if (response.status === 400 && detail === "'uid'" &&
+          ['workflow', 'workflow-preview', 'workflow-download'].includes(action)) {
+        throw Error(
+          'This Finch server does not recognize technique requests. Stop it with Ctrl-C, restart pixi run local-browser from smi-finch-vibes-local-browser, then reload this page.',
+        );
+      }
+      throw Error(detail || `HTTP ${response.status}`);
+    }
     return await (response.headers.get('content-type')?.includes('json')
       ? response.json()
       : response.blob());

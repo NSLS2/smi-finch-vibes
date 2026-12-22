@@ -1,6 +1,7 @@
 """Local workstation entry point: add beamline operations to the analysis app."""
 
 from contextlib import asynccontextmanager
+from inspect import signature
 import json
 import os
 
@@ -20,9 +21,13 @@ def tiled_export(ws, data, *, preview):
     uids = selected_uids(data)
     unavailable = [uid for uid in uids if uid not in ws.results or
                    not isinstance(ws.results[uid][0], CombinedReductionResult)]
-    has_writer = bool(os.environ.get('TILED_BLUESKY_WRITING_API_KEY_SMI'))
+    # Analysis checkouts may still have the early URI-only upload stub.
+    compatible = 'reader' in signature(UploadSession).parameters and callable(getattr(UploadSession, 'close', None))
+    has_writer = compatible and bool(os.environ.get('TILED_BLUESKY_WRITING_API_KEY_SMI'))
     if preview:
-        return dict(has_writer=has_writer, unavailable=unavailable)
+        return dict(has_writer=has_writer, compatible=compatible, unavailable=unavailable)
+    if not compatible:
+        raise ValueError('This smi-tiled checkout lacks the workstation publishing API')
     if unavailable or not has_writer or data.get('confirm') is not True:
         raise ValueError('Confirm export on the writing workstation after processing the selected transmission scans')
     selected = [(uid, *ws.results[uid]) for uid in uids]
