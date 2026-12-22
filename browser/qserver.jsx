@@ -6,6 +6,7 @@ import { QServerApiProvider } from '@/api/qServerRuntime/QServerApiProvider';
 import { qServerQueryRoots, useQueueGetStatusQuery, useQueueOpenEnvironmentMutation, useQueueCloseEnvironmentMutation, useQueueSetAutostartMutation } from '@/api/qServer';
 import './queue-layout.css';
 import { request } from './ui';
+import { Capabilities, Items, QueuePanel, usePoll } from './acquire/app';
 
 const client = {};
 for (const name of ['getQueue', 'getStatus', 'getQueueHistory', 'getPlansAllowed', 'getDevicesAllowed']) {
@@ -74,7 +75,25 @@ function ConsoleTail() {
   </div>;
 }
 
+function useWorkstationState() {
+  const standalone = window.parent === window;
+  const local = usePoll(standalone ? 'state' : null, 2000);
+  const [shared, setShared] = useState([null, '']);
+  useEffect(() => {
+    if (standalone) return;
+    function receive(event) {
+      if (event.origin === window.location.origin && event.source === window.parent && event.data?.type === 'finch:queue-state') {
+        setShared([event.data.state, event.data.error]);
+      }
+    }
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [standalone]);
+  return standalone ? local : shared;
+}
+
 function Controls() {
+  const [snapshot, snapshotError] = useWorkstationState();
   const status = useQueueGetStatusQuery({ refetchInterval: 3000, retry: false });
   const open = useQueueOpenEnvironmentMutation();
   const close = useQueueCloseEnvironmentMutation();
@@ -140,6 +159,18 @@ function Controls() {
   const { workstation_target, manager_state, worker_environment_state } = status.data;
   const enabled = status.data.queue_autostart_enabled;
   const known = typeof enabled === 'boolean';
+  const unavailable = snapshotError || snapshot?.errors.status || 'Waiting for QueueServer status…';
+  const queueDetails = snapshot?.connected ? <>
+    <h2>Queue status</h2>
+    <dl className="queue-status-grid">
+      {Object.entries({ Manager: snapshot.manager, Worker: snapshot.environment,
+        RunEngine: snapshot.re, Pending: snapshot.count, Autostart: known ? (enabled ? 'On' : 'Off') : null,
+        'Stop after current': snapshot.stop_pending == null ? null : snapshot.stop_pending ? 'Requested' : 'No',
+        'On plan failure': snapshot.ignore_failures == null ? null : snapshot.ignore_failures ? 'Continue' : 'Stop',
+      }).map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></React.Fragment>)}
+    </dl>
+    {snapshot.errors.queue ? <p>Pending queue unavailable: {snapshot.errors.queue}</p> : <Items title="Pending queue" items={snapshot.queue} />}
+  </> : <p>{unavailable}</p>;
   return <>
     <header className="queue-toolbar">
       <p>Live: {workstation_target} · Manager: {manager_state} · Worker: {worker_environment_state}</p>
@@ -164,9 +195,22 @@ function Controls() {
       </div>
       {notice && <p role="status">{notice}</p>}
     </header>
-    <QueueServer className="queue-layout" tabbed autoOpenEnvironment={false} consoleWidget={
-      <ConsoleTail title="Console output" />
-    } />
+    <QueueServer className="queue-layout" autoOpenEnvironment={false} detailTabs={{
+      addItemIntro: <p className="queue-intro">Building a scan? <a href="/browser#experiment" target="_top"
+        onClick={event => {
+          if (window.parent === window || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          window.parent.postMessage('finch:open-experiment', window.location.origin);
+        }}>Open the Experiment scan builder</a></p>,
+      queue: <div className="queue-details">{queueDetails}</div>,
+      runEngine: <div className="engine-console">
+        <div className="queue-details">{snapshot?.connected ? <QueuePanel state={snapshot} /> : <p>{unavailable}</p>}</div>
+        <h2>Console output</h2><ConsoleTail />
+      </div>,
+      history: <div className="queue-details">{!snapshot?.connected ? <p>{unavailable}</p> : snapshot.errors.history
+        ? <p>Recent history unavailable: {snapshot.errors.history}</p> : <Items title="Recent history" items={snapshot.history} />}</div>,
+      settingsFooter: <div className="queue-details"><Capabilities caps={snapshot?.capabilities} /></div>,
+    }} />
   </>;
 }
 

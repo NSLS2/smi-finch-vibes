@@ -25,12 +25,21 @@ export type QueueServerProps = {
     autoOpenEnvironment?: boolean;
     tabbed?: boolean;
     consoleWidget?: React.ReactElement;
+    detailTabs?: {
+        addItemIntro: React.ReactNode;
+        queue: React.ReactElement;
+        runEngine: React.ReactElement;
+        history: React.ReactElement;
+        settingsFooter?: React.ReactNode;
+    };
 };
+const panelNames = ['Add Item', 'Queue', 'RunEngine', 'History', 'Settings'];
 export default function QueueServer({
     className,
     autoOpenEnvironment = true,
     tabbed = false,
     consoleWidget,
+    detailTabs,
 }: QueueServerProps) {
     const [isQItemPopupVisible, setIsQItemPopupVisible] = useState(false);
     const [popupItem, setPopupItem] = useState<PopupItem | null>(null);
@@ -155,6 +164,8 @@ export default function QueueServer({
                     handleSidepanelExpandClick={handleSidepanelExpandClick}
                     isSidepanelExpanded={isSidepanelExpanded}
                     runEngineState={apiStatus ? apiStatus.re_state : null}
+                    selectPanel={detailTabs ? name => setActiveTab(panelNames.indexOf(name)) : undefined}
+                    selectedPanel={detailTabs ? panelNames[activeTab] : undefined}
                 >
                     <QSList
                         type="short"
@@ -162,6 +173,7 @@ export default function QueueServer({
                         handleQItemClick={handleCurrentQItemClick}
                     />
                     <QSRunEngineWorker
+                        showToggle={!detailTabs}
                         runningItem={runningItem}
                         isREToggleOn={isREToggleOn}
                         setIsREToggleOn={setIsREToggleOn}
@@ -177,11 +189,12 @@ export default function QueueServer({
 
             <div className="flex-grow  rounded-md">
                 <MainPanel
-                    tabs={tabbed ? { active: activeTab, select: setActiveTab } : undefined}
+                    tabs={tabbed || detailTabs ? { active: activeTab, select: setActiveTab, labels: detailTabs ? panelNames : undefined } : undefined}
                     minimizeAllWidgets={minimizeAllWidgets}
                     expandPanel={handleSidepanelExpandClick}
                 >
                     <QSAddItem
+                        intro={detailTabs?.addItemIntro}
                         title="Add Item"
                         icon={tailwindIcons.plus}
                         expandedHeight="h-5/6"
@@ -191,7 +204,8 @@ export default function QueueServer({
                         isGlobalMetadataChecked={isGlobalMetadataChecked}
                         globalMetadata={globalMetadata}
                     />
-                    {consoleWidget ?? (
+                    {detailTabs?.queue}
+                    {detailTabs?.runEngine ?? consoleWidget ?? (
                         <QSConsole
                             title="Console Output"
                             icon={tailwindIcons.commandLine}
@@ -200,7 +214,9 @@ export default function QueueServer({
                             processConsoleMessage={processConsoleMessage}
                         />
                     )}
+                    {detailTabs?.history}
                     <SettingsContainer
+                        footer={detailTabs?.settingsFooter}
                         title="Settings"
                         icon={tailwindIcons.cog}
                         expandedHeight="h-1/2"

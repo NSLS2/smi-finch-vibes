@@ -2,7 +2,7 @@ version: 7
 platforms:
 - name: linux-64
   virtual-packages:
-  - __unix=0=0
+  - __unix=0
   - __linux=4.18
   - __glibc=2.28
   - __archspec=0=x86_64
@@ -273,6 +273,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.1.6-pyhc364b38_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zict-3.0.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.0-pyhcf101f3_0.conda
+      - pypi: direct+https://github.com/EliotGann/smi-acquire/archive/eee3501b3b1fef2882dad4015f7e5725ecd21df4.tar.gz
       - pypi: direct+https://github.com/EliotGann/smi-plans/archive/da055f8f40405ad1b32b8952e17217624be2c1a6.tar.gz
       - pypi: https://files.pythonhosted.org/packages/13/b5/3515126cb6dce557cb928cc3147a77d5f84b9cade3c8548b802792e6bbe4/redis_json_dict-0.2.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/12/3c5928bd530b339f73e670ec41a80dcfe76b3d531b3a3cbe74e18e9de1ba/bluesky_tiled_plugins-2.0.11-py3-none-any.whl
@@ -4442,6 +4443,24 @@ packages:
   run_exports: {}
   size: 24190
   timestamp: 1779159948016
+- pypi: direct+https://github.com/EliotGann/smi-acquire/archive/eee3501b3b1fef2882dad4015f7e5725ecd21df4.tar.gz
+  name: smi-acquire
+  version: 0.1.0
+  requires_dist:
+  - panel>=1.4 ; extra == 'gui'
+  - bokeh>=3.4 ; extra == 'gui'
+  - pandas>=2.0 ; extra == 'gui'
+  - pydantic>=2 ; extra == 'gui'
+  - pyyaml ; extra == 'gui'
+  - scikit-image ; extra == 'gui'
+  - shapely ; extra == 'gui'
+  - pyepics ; extra == 'beamline'
+  - ophyd ; extra == 'beamline'
+  - caproto ; extra == 'beamline'
+  - p4p ; extra == 'beamline'
+  - bluesky ; extra == 'beamline'
+  - pytest ; extra == 'test'
+  requires_python: '>=3.10'
 - pypi: direct+https://github.com/EliotGann/smi-plans/archive/da055f8f40405ad1b32b8952e17217624be2c1a6.tar.gz
   name: smi-plans
   version: 0.1.0

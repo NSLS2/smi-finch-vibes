@@ -95,3 +95,37 @@ def test_finch_edits_visible_to_independent_worker_store(isolated_redis):
         )
     finally:
         worker_client.close()
+
+
+def test_edit_duplicate_transfer_remove_are_atomic(isolated_redis):
+    client, _ = isolated_redis
+    store = SampleStore(RedisJSONDict(client, 'swaxssamples'))
+    pose = dict(piezo_x=1., piezo_y=2., piezo_z=3.)
+    edit = editor(partial(redis_transaction, client), lambda: pose)
+    h1, h2 = [edit(dict(op='holder', name=name))['holder_id'] for name in ('bar', 'plate')]
+    sid = edit(dict(op='capture', holder_id=h1, name='film'))['sample_id']
+
+    def change(sid, op, **kw):
+        s = store.get_sample(sid)
+        return edit(dict(op=op, sample_id=sid, holder_id=s.holder_id, updated=s.updated, **kw))
+
+    change(sid, 'edit', name='annealed', destination=h1, md={'priority': 3})
+    assert store.find_sample('film') is None and store.find_sample('annealed').id == sid
+    copy = change(sid, 'duplicate', name='repeat')['sample_id']
+    assert copy != sid and store.get_sample(copy).md['priority'] == 3
+    change(copy, 'position', xyz=[0.,-5.,2.5])
+    assert store.get_sample(copy).nominal.piezo_y == -5. and store.get_sample(sid).nominal.piezo_y == 2.
+    with pytest.raises(ValueError, match='already indexed'):
+        change(sid, 'edit', name='repeat', destination=h1, md={})
+    with pytest.raises(ValueError, match='verified mounted'):
+        change(sid, 'edit', name='moved', destination=h2, md={})
+    assert store.get_holder(h1).sample_ids == [sid, copy] and not store.get_holder(h2).sample_ids
+    edit(dict(op='record_mount', holder_id=h2, previous=None))
+    pose['piezo_x'] = 4.
+    change(sid, 'edit', name='moved', destination=h2, md={'priority': None})
+    assert store.get_holder(h1).sample_ids == [copy] and store.get_holder(h2).sample_ids == [sid]
+    assert store.get_sample(sid).nominal.piezo_x == 4 and 'priority' not in store.get_sample(sid).md
+    change(copy, 'active')
+    change(copy, 'remove')
+    assert store.get_active_sample() is None and store.find_sample('repeat') is None
+    assert not store.get_holder(h1).sample_ids and not client.exists('swaxssamplessample:' + copy)

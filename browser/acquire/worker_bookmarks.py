@@ -14,7 +14,7 @@ def bookmark_plan(piezo, stage):
         """Edit a shared sample record; capture/assign use this worker's motor readbacks."""
         spec = validate_request(spec)
         pose = {}
-        if spec["op"] in ("capture", "assign"):
+        if spec["op"] in ("capture", "assign") or (spec['op'] == 'edit' and spec['destination'] != spec['holder_id']):
             for name, stack, axes in [
                 ("piezo", piezo, ("x", "y", "z", "th", "chi")),
                 ("stage", stage, ("x", "y", "z", "theta", "phi", "chi")),

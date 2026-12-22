@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Bookmarks from './Bookmarks';
+import { useBookmarks } from './useBookmarks';
 import { Experiment } from './experiment';
 import { Microscope } from './microscope';
 
@@ -20,10 +21,11 @@ async function request(path, signal, method = 'GET', body) {
 }
 
 // Await each request before scheduling another. Tabs that unmount release their subscription.
-function usePoll(path, period, image = false) {
+export function usePoll(path, period, image = false) {
   const [value, setValue] = useState(null),
     [error, setError] = useState('');
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     let timer,
       url,
@@ -56,7 +58,7 @@ function usePoll(path, period, image = false) {
   return [value, error];
 }
 
-function Camera({ state }) {
+function Camera({ state, bookmarks }) {
   const [url, error] = usePoll('frame', 300, true);
   const [scope, scopeError] = usePoll('microscope-status', 2000);
   const [message, setMessage] = useState(''),
@@ -256,6 +258,7 @@ function Camera({ state }) {
         </small>
       </label>
       <Microscope
+        bookmarks={bookmarks}
         {...{ state, scope, scopeError, request, url, error, point, preview }}
         cancelMove={cancelPreview}
         confirmMove={
@@ -354,7 +357,7 @@ function Camera({ state }) {
   );
 }
 
-function Capabilities({ caps }) {
+export function Capabilities({ caps }) {
   const [query, setQuery] = useState('');
   if (!caps) return <p>Allowed lists unavailable.</p>;
   const devices = caps.devices.filter((d) => d.toLowerCase().includes(query.toLowerCase()));
@@ -394,7 +397,7 @@ function Capabilities({ caps }) {
   );
 }
 
-function Items({ title, items = [] }) {
+export function Items({ title, items = [] }) {
   return (
     <section>
       <h2>{title}</h2>
@@ -424,7 +427,7 @@ const queueButtons = [
   ['reload', 'Reload idle environment'],
 ];
 
-function QueuePanel({ state }) {
+export function QueuePanel({ state }) {
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('');
   async function issue(action) {
@@ -448,7 +451,7 @@ function QueuePanel({ state }) {
   }
   return (
     <section>
-      <h2>Queue & RunEngine controls</h2>
+      <h2>RunEngine controls</h2>
       <p>
         Running item:{' '}
         {state.running_uid ? `${state.running || 'Plan'} · ${state.running_uid}` : 'none'}
@@ -478,51 +481,54 @@ function QueuePanel({ state }) {
   );
 }
 
-export default function Acquire() {
-  const [page, navigate] = useState('Experiment');
+export default function Acquire({ page, navigate, SidePanel }) {
   const [state, error] = usePoll('state', 1000);
+  const catalog = useBookmarks(request, state?.command);
+  const [selected, select] = useState(null), [marked, setMarked] = useState([]);
+  const [draftSample, setDraftSample] = useState(null), [receipt, setReceipt] = useState('');
+  const queueFrame = useRef(null);
+  function publishQueueState() {
+    queueFrame.current?.contentWindow?.postMessage({ type: 'finch:queue-state', state, error }, window.location.origin);
+  }
+  useEffect(publishQueueState, [state, error]);
+  useEffect(() => {
+    function openExperiment(event) {
+      if (event.origin === window.location.origin && event.source === queueFrame.current?.contentWindow &&
+          event.data === 'finch:open-experiment') navigate('Experiment');
+    }
+    window.addEventListener('message', openExperiment);
+    return () => window.removeEventListener('message', openExperiment);
+  }, [navigate]);
+  const bookmarks = { ...catalog, selected, select, marked, setMarked };
   return (
-    <div className="acquisition">
-      <div className="status" role="status">
-        {state?.connected
-          ? `Manager: ${state.manager} · RE: ${state.re || '—'} · Worker: ${state.environment || '—'} · Pending: ${state.count} · Running: ${state.running || 'none'}`
-          : error || 'QueueServer disconnected'}
-        {Object.entries(state?.errors || {}).map(([key, msg]) => (
-          <span key={key}>
-            {' '}
-            · {key}: {msg} (data unavailable)
-          </span>
-        ))}
-      </div>
-      <nav aria-label="Acquisition tools">
-        {['Experiment', 'Camera', 'Bookmarks', 'RunEngine'].map((tab) => (
-          <button
-            key={tab}
-            aria-current={page === tab ? 'page' : undefined}
-            onClick={() => navigate(tab)}
-          >
-            {tab}
-          </button>
-        ))}
-      </nav>
-      <div hidden={page !== 'Experiment'}>
-        <Experiment state={state} />
-      </div>
-      {page === 'Experiment' ? null : page === 'Camera' ? (
-        <Camera state={state} />
-      ) : page === 'Bookmarks' ? (
-        <Bookmarks request={request} state={state} />
-      ) : state?.connected ? (
-        <>
-          <Capabilities caps={state.capabilities} />
-          <QueuePanel state={state} />
-          {!state.errors.queue && <Items title="Pending queue" items={state.queue} />}
-          {!state.errors.history && <Items title="Recent history" items={state.history} />}
-          <p>Live console output and autostart are in Workspace → QueueServer.</p>
-        </>
-      ) : (
-        <p>Waiting for QueueServer.</p>
-      )}
-    </div>
+    <>
+      <SidePanel id="bookmark-panel" label="bookmarks" summary={<span>{selected?.name || 'Samples'}</span>}>
+        <div className="acquisition"><Bookmarks request={request} state={state} bookmarks={bookmarks}
+          experiment={s => { setDraftSample({ ...s }); navigate('Experiment'); }}
+          camera={() => navigate('Camera')} notify={setReceipt} /></div>
+      </SidePanel>
+      <main>
+        <h2>{page}</h2>
+        {receipt && <p role="status">{receipt}</p>}
+        {page === 'Camera' && state?.command?.plan === 'load_sample' && <p role="status">
+          Sample recall: {state.command.state} {state.command.outcome} {state.command.message}
+        </p>}
+        {page === 'QueueServer' && <iframe ref={queueFrame} onLoad={publishQueueState} title="Live Finch QueueServer controls" src="/qserver" className="qserver-frame" />}
+        <div className="acquisition" hidden={page === 'QueueServer'}>
+          <div className="status" role="status">
+            {state?.connected
+              ? `Manager: ${state.manager} · RE: ${state.re || '—'} · Worker: ${state.environment || '—'} · Pending: ${state.count} · Running: ${state.running || 'none'}`
+              : error || 'QueueServer disconnected'}
+            {Object.entries(state?.errors || {}).map(([key, msg]) => (
+              <span key={key}> · {key}: {msg} (data unavailable)</span>
+            ))}
+          </div>
+          <div hidden={page !== 'Experiment'}>
+            <Experiment state={state} draftSample={draftSample} openAddItem={() => navigate('QueueServer')} />
+          </div>
+          {page === 'Camera' && <Camera state={state} bookmarks={bookmarks} />}
+        </div>
+      </main>
+    </>
   );
 }

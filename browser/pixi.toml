@@ -34,6 +34,7 @@ tiled = { version = ">=0.2.23", extras = ["client"] }
 bluesky-tiled-plugins = "==2.0.11"
 redis-json-dict = "==0.2.2"
 smi-plans = { url = "https://github.com/EliotGann/smi-plans/archive/da055f8f40405ad1b32b8952e17217624be2c1a6.tar.gz" }
+smi-acquire = { url = "https://github.com/EliotGann/smi-acquire/archive/eee3501b3b1fef2882dad4015f7e5725ecd21df4.tar.gz" }
 
 [tasks]
 serve = "python launch.py"

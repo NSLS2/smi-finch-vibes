@@ -53,17 +53,19 @@ and built library in `../frontend` (`FINCH_FRONTEND` can override this).
 
 ## Acquire
 
-Open **Control → Acquire** in the same `pixi run local-browser` session.
-This React tab uses the browser's FastAPI process, local password and existing
+Open **Control** and choose **QueueServer**, **Experiment**, or **Camera**. RunEngine is inside QueueServer.
+Hover over **Pin bookmarks** to preview shared samples, or click it to keep the panel open as you switch tools.
+These tools use the browser's FastAPI process, local password and existing
 `QSERVER_HTTP_SERVER_URI` / `QSERVER_HTTP_SERVER_API_KEY`. No Panel app,
 second port, separate acquisition interpreter or Tiled sign-in is involved.
 
-- **Experiment:** choose an allowed worker plan. For `acquire_from_spec`, enter
-  the sample label, geometry, detectors and exposure in seconds. Append energy,
-  incidence, motor or temperature sweeps by entering their points; the ordered
-  axes and optional fields such as `md` or `align` are also editable as JSON.
-  A sample label alone does not move the stage. Other worker plans accept
-  JSON positional and keyword arguments. Review the actual plan item and confirm
+- **Experiment:** the guided `acquire_from_spec` builder uses the original
+  `smi-acquire` wizard and approximate geometry model. Choose transmission or grazing
+  incidence and preview SAXS/WAXS angular, q, and d-spacing coverage. Select changes,
+  configure points or energy regions, order nested axes, and review the event count
+  and exact queue item. Geometry sliders do not set hardware. For manual plan
+  entry, follow **Open QueueServer → Add Item**. A sample label alone does not
+  move the stage. Review the actual plan item and confirm
   **Add acquisition to queue**. A returned UID is a queue receipt. The shared
   queue's existing autostart setting determines whether processing starts.
 - **Camera:** displays direct CA/PVA frames and exposure readback. The tab reads
@@ -78,7 +80,7 @@ second port, separate acquisition interpreter or Tiled sign-in is involved.
   exposure** on a logarithmic scale and sends one `mv` on release.
 - **Microscope scan tools:** choose **Line X**, **Line Y**, or **Grid**. Click
   the image for an absolute piezo center, use the current XY, or check records
-  from the Redis sample list. Enter the span and point count, inspect the
+  in the Bookmarks panel. Enter the span and point count, inspect the
   overlay, and confirm the queue items. Grid order is outer Y, inner X; only
   the drawing is downsampled. **Sample points** queues a count per checked
   sample. For saved samples Finch submits a batch of `load_sample` plus
@@ -94,13 +96,18 @@ second port, separate acquisition interpreter or Tiled sign-in is involved.
   Bragg angle and the profile's calibrated SMI tables. Missing readbacks or
   tables show **Unknown**. `SMI_PROFILE_SOURCE` can override the default
   `~/.ipython/profile_collection` location of those tables (no startup run).
-- **Bookmarks:** the camera and bookmark pages can read the existing shared
-  magazine, holders and samples. `--bookmarks` enables edits via QueueServer, including
-  verified physical-mount records, sample capture and metadata edits. See
+- **Bookmarks:** search samples across all holders by name, notes, project, priority or ID.
+  A holder or text filter ranks matches first; other records remain selectable below.
+  Group by holder if useful. Select a name for actions, or check several samples for
+  camera scans. **Queue in Experiment** labels a draft; **Move to now** confirms a
+  bounded recall and opens Camera. `--bookmarks` enables worker-backed changes.
+  Duplicate copies the effective pose and metadata into a fresh record. Remove refuses
+  records with scan or alignment history. Changing holder captures a new nominal position
+  on the verified mounted destination; refined samples cannot be reassigned this way. See
   [worker registration](acquire/README.md) for the new `edit_sample_bookmark`
   plan. Without it the records remain browsable. Selecting a record never moves
   hardware; recall uses `load_sample` with its version and travel cap.
-- **RunEngine:** displays capabilities, pending items and completion history.
+- **QueueServer → RunEngine:** displays the running item, controls and console output.
   `--queue-controls` enables start, stop after current, cancel stop, pause,
   resume and reviewed idle-worker reload. The **QueueServer** tile provides
   the existing live console, history editor and autostart control.
@@ -127,8 +134,11 @@ part of this slice. No live operation uses a local RunEngine.
 
 Select **Control → QueueServer** after unlocking the workstation. No Tiled
 sign-in or selected scan is required. The tile shows the manager, queued and
-running plans and history on the left. Switch between **Add Item**, **Console
-output** and **Settings** on the right without losing a draft. The toolbar beside
+running plans and history on the left. Click a block to select its tab on the
+right: **Queue** shows status and pending plans, **RunEngine** shows controls
+above the live console, and **History** shows recent outcomes. **Add Item**
+is the manual plan form and links to the Experiment scan builder. **Settings**
+includes workstation capabilities. Switching tabs keeps the manual draft. The toolbar beside
 the manager and worker status has **Open worker environment** and **Close worker
 environment**. Close is enabled for an idle worker. Click **Confirm open** or
 **Confirm close** in the toolbar; Finch shows when the manager accepts the

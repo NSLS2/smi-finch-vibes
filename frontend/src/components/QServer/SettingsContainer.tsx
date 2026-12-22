@@ -7,11 +7,13 @@ import { WidgetStyleProps } from './Widget';
 import { GlobalMetadata } from './types/types';
 
 type SettingsContainerProps = WidgetStyleProps & {
+    footer?: React.ReactNode;
     isGlobalMetadataChecked: boolean;
     handleGlobalMetadataCheckboxChange: (isChecked: boolean) => void;
     updateGlobalMetadata: (newGlobalMetadata: GlobalMetadata) => void;
 };
 export default function SettingsContainer({
+    footer,
     isGlobalMetadataChecked = false,
     handleGlobalMetadataCheckboxChange = () => {},
     updateGlobalMetadata = () => {},
@@ -55,7 +57,7 @@ export default function SettingsContainer({
             </ul>
 
             {/* Content Area */}
-            <div className="flex-grow h-full overflow-auto pt-2">{renderSettingContent()}</div>
+            <div className="flex-grow h-full overflow-auto pt-2">{renderSettingContent()}{footer}</div>
         </div>
     );
 }

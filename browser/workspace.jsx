@@ -14,6 +14,7 @@ import {
   ListVideo,
   BookOpen,
   Aperture,
+  Camera,
 } from 'lucide-react';
 import { DerivedLogbook } from './logbook';
 import { CatalogActivity, ErrorText, request, Select, Table, Tree, useData, useLive } from './ui';
@@ -33,7 +34,7 @@ const pages = [
   ['Collection', Layers],
   ['Export', Download],
 ];
-const controls = BEAMLINE_BUILD ? [['QueueServer', ListVideo], ['Acquire', Aperture]] : [];
+const controls = BEAMLINE_BUILD ? [['QueueServer', ListVideo], ['Experiment', Aperture], ['Camera', Camera]] : [];
 
 function Catalog({ search, setSearch, uids, select, locked, rev, session }) {
   const user = session.result?.user;
@@ -484,11 +485,10 @@ function Metadata({ uids, metadata, rev }) {
   );
 }
 
-function Workspace({ lock }) {
-  const [page, setPage] = useState('Explore'),
-    [inspect, showInspector] = useState(false);
+function SidePanel({ id, label, defaultPinned = false, hidden, summary, children }) {
+  const preference = `smi.${label}.pinned`;
   const [drawer, setDrawer] = useState(() =>
-    sessionStorage.getItem('smi.scans.pinned') === 'no' ? null : 'pinned',
+    (sessionStorage.getItem(preference) ?? (defaultPinned ? 'yes' : 'no')) === 'yes' ? 'pinned' : null,
   );
   const dock = useRef(null),
     trigger = useRef(null),
@@ -539,6 +539,25 @@ function Workspace({ lock }) {
       document.removeEventListener('keydown', escape);
     };
   }, [drawer]);
+  return (
+    <div hidden={hidden} ref={dock} className={'scan-sidebar ' + (drawer || 'collapsed')}>
+      <button className="scans-tile" ref={trigger} aria-controls={id} aria-expanded={Boolean(drawer)}
+        onClick={() => {
+          cancelLeave();
+          sessionStorage.setItem(preference, drawer === 'pinned' ? 'no' : 'yes');
+          setDrawer(drawer === 'pinned' ? null : 'pinned');
+        }}>
+        <b>{drawer === 'pinned' ? 'Collapse' : 'Pin'} {label}</b>
+        {summary}
+      </button>
+      <div id={id} className="side-panel" hidden={!drawer}>{children}</div>
+    </div>
+  );
+}
+
+function Workspace({ lock }) {
+  const [page, setPage] = useState(() => BEAMLINE_BUILD && window.location.hash === '#experiment' ? 'Experiment' : 'Explore'),
+    [inspect, showInspector] = useState(false);
   const [search, setSearch] = useState({ filters: [], page: 0 }),
     [uids, setUids] = useState([]),
     [choice, setStream] = useState('primary');
@@ -810,19 +829,7 @@ function Workspace({ lock }) {
             </button>
           ))}
         </nav>
-        <div hidden={control || page === 'Derived logbook'} ref={dock} className={'scan-sidebar ' + (drawer || 'collapsed')}>
-          <button
-            className="scans-tile"
-            ref={trigger}
-            aria-controls="scan-panel"
-            aria-expanded={Boolean(drawer)}
-            onClick={() => {
-              cancelLeave();
-              sessionStorage.setItem('smi.scans.pinned', drawer === 'pinned' ? 'no' : 'yes');
-              setDrawer(drawer === 'pinned' ? null : 'pinned');
-            }}
-          >
-            <b>{drawer === 'pinned' ? 'Collapse scans' : 'Pin scans'}</b>
+        <SidePanel id="scan-panel" label="scans" defaultPinned hidden={control || page === 'Derived logbook'} summary={<>
             <span>{uids.length} selected</span>
             {uid && (
               <small title={uid}>
@@ -832,8 +839,7 @@ function Workspace({ lock }) {
                 {meta.result?.metadata?.start?.sample_name}
               </small>
             )}
-          </button>
-          <div id="scan-panel" hidden={!drawer}>
+          </>}>
             <Catalog
               session={session}
               search={search}
@@ -846,9 +852,8 @@ function Workspace({ lock }) {
               locked={live}
               rev={revision}
             />
-          </div>
-        </div>
-        <main>
+        </SidePanel>
+        {BEAMLINE_BUILD && control ? <Acquire page={page} navigate={changePage} SidePanel={SidePanel} /> : <main>
           <h2>{page}</h2>
           {!control && page !== 'Derived logbook' && uid && (
             <p>
@@ -866,10 +871,8 @@ function Workspace({ lock }) {
               )}
             </p>
           )}
-          {BEAMLINE_BUILD && page === 'Acquire' ? <Acquire /> : page === 'Derived logbook' ? (
+          {page === 'Derived logbook' ? (
             <DerivedLogbook key={sessionRev} revision={revision} />
-          ) : BEAMLINE_BUILD && page === 'QueueServer' ? (
-            <iframe title="Live Finch QueueServer controls" src="/qserver" className="qserver-frame" />
           ) : page === 'Collection' ? (
             <Collection items={items} setItems={setItems} rev={revision} notify={notify} />
           ) : !uid ? (
@@ -958,7 +961,7 @@ function Workspace({ lock }) {
               )}
             </>
           )}
-        </main>
+        </main>}
         {inspect && !control && (
           <aside>
             <h2>Run inspector</h2>

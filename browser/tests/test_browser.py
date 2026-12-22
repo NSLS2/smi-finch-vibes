@@ -207,9 +207,12 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
     monkeypatch.setattr('acquire.service.microscope_status',lambda _: dict(shutter='Open',attenuation=12.5,
         pose=dict(piezo_x=100,piezo_y=50,piezo_chi=0,stage_chi=0),center=[64,48],beam_size=[7,3],
         size=[128,96],matrix=[[1,0],[0,1]],units='um',max_points=1000))
-    records={'schema_version':1,'magazine':{'holder_ids':['h'],'measurement_holder_id':'h'},
+    records={'schema_version':1,'magazine':{'holder_ids':['h','other'],'measurement_holder_id':'h'},
              'holder:h':{'id':'h','name':'Fixture bar','sample_ids':['s']},
+             'holder:other':{'id':'other','name':'Second bar','sample_ids':['a']},
+             'sample:a':{'id':'a','name':'Blank','holder_id':'other','updated':1.},
              'sample:s':{'id':'s','name':'Film XY','holder_id':'h','updated':1.,
+                         'md':{'notes':'annealed film'},
                          'nominal':{'frame':'lab','piezo_x':101,'piezo_y':55,'piezo_z':0}}}
     service.bookmarks=BookmarkView(lambda keys:[records.get(k) for k in keys]);app.state.acquisition=service
     release_search = threading.Event()
@@ -301,7 +304,16 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
                 return frame.getBoundingClientRect().bottom <= innerHeight+1 &&
                     main.getBoundingClientRect().bottom <= frame.clientHeight+1 &&
                     main.getBoundingClientRect().right <= frame.clientWidth+1;''')
-            in_queue('doc.querySelectorAll("[role=tab]")[1].click();')
+            assert in_queue('return [...doc.querySelectorAll("[role=tab]")].map(b=>b.textContent)') == ['Add Item', 'Queue', 'RunEngine', 'History', 'Settings']
+            in_queue('doc.querySelector(".queue-intro a").click()')
+            until(lambda: contains('Interactive scan builder'))
+            assert not contains('Advanced plan editor')
+            click('Open QueueServer → Add Item')
+            until(lambda: in_queue('return doc?.querySelector("[role=tab][aria-selected=true]")?.textContent === "Add Item";'))
+            for block, detail in [('Queue', 'Pending queue'), ('History', 'Recent history'), ('Run Engine', 'Running item: none')]:
+                in_queue(f'[...doc.querySelectorAll("aside button")].find(b=>b.textContent==="{block}").click();')
+                until(lambda: in_queue(f'return doc.querySelector("[role=tabpanel]:not([hidden])").innerText.includes("{detail}");'))
+            assert in_queue('return doc.body.innerText.includes("Monitoring only.");')
             until(lambda: js('return document.querySelector("iframe")?.contentDocument?.body?.innerText.includes("fixture console")'))
             def console_fits():
                 return in_queue('''const panel = doc.querySelector('[role=tabpanel]:not([hidden])');
@@ -356,26 +368,75 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
             in_queue('[...doc.querySelectorAll("button")].find(b=>b.textContent==="Confirm close").click();')
             until(lambda: ('POST', '/api/environment/close') in queue_requests)
             until(lambda: in_queue('return doc.body.innerText.includes("Worker environment closed.");'))
-            click('Acquire')
+            assert js('return [...document.querySelectorAll(".page-rail button")].map(b => b.textContent)') == ['QueueServer', 'Experiment', 'Camera']
+            js('document.querySelector("[aria-controls=bookmark-panel]").click();')
+            until(lambda: contains('2 matching · 2 samples'))
+            in_queue('[...doc.querySelectorAll("[role=tab]")].find(b=>b.textContent==="RunEngine").click();')
+            assert contains('Sample bookmarks')
+            js('''const input=document.querySelector('.bookmark-layout input[type=search]');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'anneal');
+                input.dispatchEvent(new Event('input',{bubbles:true}));''')
+            until(lambda: contains('1 matching · 2 samples'))
+            assert js('return [...document.querySelectorAll(".bookmark-list .scan b")].map(b=>b.textContent)') == ['Film XY','Blank']
+            assert js('return document.querySelector(".bookmark-nonmatch").innerText.includes("Blank")')
+            js('document.querySelector(".bookmark-list .scan").click()')
+            js('''document.querySelector('[aria-label="Mark Film XY for camera scans"]').click()''')
+            click('Queue in Experiment…')
+            until(lambda: contains('Bookmark: Film XY'))
+            js('document.querySelector("[aria-controls=bookmark-panel]").click();')
+            assert not contains('Sample bookmarks')
             until(lambda: contains('Compose acquisition'))
-            js('''const input=[...document.querySelectorAll('.acquisition label')].find(l=>l.textContent==='Sample name ').querySelector('input');
-                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'fixture film');
-                input.dispatchEvent(new Event('input',{bubbles:true}));''')
-            js('''const input=document.querySelector('.acquisition input[placeholder="Comma-separated values"]');
-                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'12000, 12100');
-                input.dispatchEvent(new Event('input',{bubbles:true}));''')
-            click('Append axis to draft')
-            add_acquisition = '[...document.querySelectorAll("button")].find(b=>b.textContent === "Add acquisition to queue")'
+            until(lambda: contains('pil900KW') and js('return !!document.querySelector(".angle-map rect")'))
+            js('document.querySelector(".coverage input[type=checkbox]").click()')
+            until(lambda: contains('WAXS centers (°): 0, 20.'))
+            # Hold the next coverage response to check layout *during* the redraw.
+            from acquire import planner
+            original_coverage = planner.coverage
+            coverage_requested, release_coverage = threading.Event(), threading.Event()
+
+            def delayed_coverage(settings):
+                coverage_requested.set()
+                assert release_coverage.wait(15)
+                return original_coverage(settings)
+
+            monkeypatch.setattr(planner, 'coverage', delayed_coverage)
+            scroll = js('''const slider=document.querySelectorAll('.coverage input[type=range]')[3];
+                slider.scrollIntoView({block:'center'}); slider.focus({preventScroll:true});
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(slider,'65');
+                slider.dispatchEvent(new Event('input',{bubbles:true}));
+                return window.scrollY;''')
+            try:
+                assert coverage_requested.wait(5)
+                assert scroll > 0 and abs(js('return window.scrollY') - scroll) <= 1
+                assert contains('WAXS centers (°): 0, 20.')
+            finally:
+                release_coverage.set()
+            until(lambda: contains('WAXS centers (°): 0, 22.975, 45.95, 65.'))
+            assert abs(js('return window.scrollY') - scroll) <= 1
+            assert js('return document.querySelectorAll(".angle-map polygon title").length') == 4
+            assert contains('0.0251 – 0.263 Å⁻¹')
+            assert js('return !!document.querySelector(".angle-map path[fill-rule=evenodd]")')
+            click('2. Choose changes')
+            until(lambda: js('const b=[...document.querySelectorAll(".planner-cards button")].find(b=>b.textContent.includes("Energy sweep")); if(b)b.click();return !!b;'))
+            js('[...document.querySelectorAll(".planner-cards button")].find(b=>b.textContent.includes("Generic motor")).click()')
+            click('3. Configure')
+            assert contains('Energy region boundaries')
+            click('4. Compose')
+            click('5. Review')
+            add_acquisition = '[...document.querySelectorAll(".scan-builder button")].find(b=>b.textContent === "Add acquisition to queue")'
             until(lambda: js(f'return !{add_acquisition}.disabled;'))
             js(f'{add_acquisition}.click();')
             assert 'acquire_from_spec' in firefox('GetAlertText', {})['value']
             firefox('AcceptAlert', {})
             until(lambda: contains('Queued acquire_from_spec'))
-            assert queued_items[-1] == dict(item_type='plan', name='acquire_from_spec', args=[
-                dict(name='fixture film', axes=[dict(type='energy', values=[12000, 12100])], geometry='transmission')])
+            recipe = queued_items[-1]['args'][0]
+            assert recipe['name'] == 'Film XY' and recipe['md'] == {'sample_id':'s','holder_id':'h'}
+            assert recipe['axes'][0]['type'] == 'energy' and len(recipe['axes'][0]['values']) > 1
+            assert recipe['axes'][1]['values'] == pytest.approx([0, 22.974792, 45.949584, 65])
             environment_open = True
             click('Camera')
             until(lambda: contains('Queue: Ready') and contains('12.5×') and contains('Film XY'))
+            until(lambda: js('return !!document.querySelector(".scope-frame img")?.naturalWidth'))
             def tap():
                 js('''const img=document.querySelector('.scope-frame img'), r=img.getBoundingClientRect();
                       img.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,clientX:r.left+r.width/2+2,clientY:r.top+r.height/2}));''')
@@ -393,6 +454,7 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
             js('document.querySelector(".acquisition input[type=range]").dispatchEvent(new KeyboardEvent("keyup",{key:"ArrowRight",bubbles:true}));')
             until(lambda: len(immediate_items)==2)
             assert immediate_items[-1]['args']==['oav_acquire_time',.01]
+            until(lambda: contains('mv oav_acquire_time 0.01: finished completed'))
             def confirm_queue(prefix):
                 selector='[...document.querySelectorAll(".microscope button")].find(b=>b.textContent.startsWith(arguments[0]))'
                 until(lambda:js(f'return {selector}?.disabled===false',prefix))
@@ -404,11 +466,21 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
                 until(lambda: queued_items[-1]['name']==shutter)
             for mode,plan in [('Line X','scan'),('Grid','grid_scan'),('Sample points','count')]:
                 js('const s=document.querySelector(".microscope select");s.value=arguments[0];s.dispatchEvent(new Event("change",{bubbles:true}));',mode)
-                if mode=='Line X': js('document.querySelector(".microscope-layout aside input[type=checkbox]").click()')
                 until(lambda: js('return !!document.querySelector(".scan-footprint polygon")'))
                 confirm_queue('Queue '+{'Grid':'grid','Line X':'line','Sample points':'sample counts'}[mode])
                 until(lambda:queued_items[-1]['name']==plan)
                 assert queued_items[-2]['name']=='load_sample' and queued_items[-1]['kwargs']['md']=={'sample_name':'Film XY'}
+            click('Experiment')
+            js('document.querySelector("[aria-controls=bookmark-panel]").click();')
+            until(lambda: js('return ![...document.querySelectorAll("button")].find(b=>b.textContent==="Move to now…").disabled'))
+            before_recall = len(immediate_items)
+            js('[...document.querySelectorAll("button")].find(b=>b.textContent==="Move to now…").click()')
+            firefox('DismissAlert', {})
+            assert len(immediate_items) == before_recall and contains('Interactive scan builder')
+            js('[...document.querySelectorAll("button")].find(b=>b.textContent==="Move to now…").click()')
+            firefox('AcceptAlert', {})
+            until(lambda: contains('On-axis camera') and len(immediate_items) == before_recall+1)
+            assert immediate_items[-1]['name'] == 'load_sample' and immediate_items[-1]['args'] == ['h','s',1.,10]
             click('Analysis')
             click('Explore')
             assert not contains("Microsoft sign-in") and not contains("Tiled logout")

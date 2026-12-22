@@ -5,12 +5,14 @@ import { useQueueStartMutation } from '@/api/qServer';
 import { RunningQueueItem } from '@/api/qServer';
 
 type QSRunEngineWorkerProps = {
+    showToggle?: boolean;
     isREToggleOn?: boolean;
     setIsREToggleOn?: (arg: boolean) => void;
     runningItem: RunningQueueItem | null;
     handleItemClick?: (item: RunningQueueItem) => void;
 };
 export default function QSRunEngineWorker({
+    showToggle = true,
     isREToggleOn = false,
     setIsREToggleOn = () => {},
     runningItem,
@@ -55,7 +57,7 @@ export default function QSRunEngineWorker({
                 type={runningItem ? 'current' : 'blank'}
                 handleClick={handleRunningItemClick}
             />
-            <ToggleSlider isToggleOn={isREToggleOn} handleToggleClick={toggleSwitch} />
+            {showToggle && <ToggleSlider isToggleOn={isREToggleOn} handleToggleClick={toggleSwitch} />}
         </div>
     );
 }

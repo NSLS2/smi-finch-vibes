@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, Response
 import httpx
 
 from acquire.service import Acquisition, acquire_error
+from acquire import planner
 import qserver
 from server import ROOT, Workstation, create_app, public_error, selected_uids, serve
 
@@ -59,6 +60,21 @@ def tiled_export(ws, data, *, preview):
 def application(password, ws=None):
     ws = ws or Workstation()
     router = APIRouter()
+
+    @router.post('/api/planner-catalog')
+    def planner_catalog():
+        return dict(axes=planner.catalog(), alignments=planner.registry.ALIGNMENT_ROUTINES)
+
+    @router.post('/api/planner-coverage')
+    def planner_coverage(settings: planner.Coverage):
+        return planner.coverage(settings)
+
+    @router.post('/api/planner-preview')
+    def planner_preview(draft: planner.Draft):
+        try:
+            return planner.preview(draft)
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            raise HTTPException(400, str(exc)) from None
 
     @asynccontextmanager
     async def lifespan(app):

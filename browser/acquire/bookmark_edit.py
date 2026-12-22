@@ -34,9 +34,37 @@ def redis_transaction(client, keys, edit):
             for k in keys:
                 if k in after and after[k] != before.get(k):
                     pipe.set("swaxssamples" + k, json.dumps(after[k], allow_nan=False))
+                elif k in before and k not in after:
+                    pipe.delete("swaxssamples" + k)
             pipe.execute()
         except WatchError as exc:
             raise ValueError("Bookmark changed in another client; refresh before editing") from exc
+
+
+def capture_position(sample, pose):
+    sample.nominal = Position(frame='lab', **{k: v for k, v in pose.items() if k != 'piezo_chi'})
+    # Older consumers still use these flat coordinates instead of Position.
+    for axis in ('x', 'y', 'z', 'th'):
+        setattr(sample, 'piezo_' + axis, pose.get('piezo_' + axis))
+        stage_axis = 'theta' if axis == 'th' else axis
+        setattr(sample, 'hexa_' + axis, pose.get('stage_' + stage_axis))
+    if 'piezo_chi' in pose:
+        sample.md['capture_piezo_chi'] = pose['piezo_chi']
+
+
+def transfer_sample(store, sample, holder, destination, pose):
+    mag = store.magazine()
+    if destination not in mag.holder_ids or mag.measurement_holder_id != destination or sample.refined is not None:
+        raise ValueError('Reassignment needs the verified mounted destination and a sample without a refined position')
+    target = store.get_holder(destination)
+    if sample.id in target.sample_ids:
+        raise ValueError('Sample already listed on destination holder')
+    holder.sample_ids.remove(sample.id)
+    target.sample_ids.append(sample.id)
+    store.put_holder(holder)
+    store.put_holder(target)
+    sample.holder_id, sample.slot = destination, None
+    capture_position(sample, pose)
 
 
 def editor(transact, read_pose):
@@ -50,7 +78,8 @@ def editor(transact, read_pose):
         name = spec.get("name")
         md = spec.get("md", {})
         pose = {}
-        if op in ("capture", "assign"):
+        transfer = op == 'edit' and spec['destination'] != hid
+        if op in ("capture", "assign") or transfer:
             pose = read_pose()
             if not {"piezo_x", "piezo_y", "piezo_z"} <= pose.keys() or not all(
                 map(math.isfinite, pose.values())
@@ -59,6 +88,11 @@ def editor(transact, read_pose):
         keys = ["magazine", "holder:" + hid]
         if op not in ("holder", "record_mount"):
             keys += ["sample:" + sid, "index:name"]
+        if transfer:
+            keys.append('holder:' + spec['destination'])
+        if op == 'duplicate':
+            new_id = uuid4().hex
+            keys.append('sample:' + new_id)
 
         def edit(store):
             mag = store.magazine()
@@ -80,15 +114,8 @@ def editor(transact, read_pose):
             if op == "capture":
                 if name in store._name_index():
                     raise ValueError("Sample name already indexed; choose a distinct name")
-                # Position has no piezo_chi field in schema 1. Keep that readback explicitly.
-                p = Position(frame="lab", **{k: v for k, v in pose.items() if k != "piezo_chi"})
-                sample = Sample(
-                    id=sid,
-                    name=name,
-                    holder_id=hid,
-                    nominal=p,
-                    md={"capture_piezo_chi": pose["piezo_chi"]} if "piezo_chi" in pose else {},
-                )
+                sample = Sample(id=sid, name=name, holder_id=hid)
+                capture_position(sample, pose)
                 store.put_sample(sample)
                 holder.sample_ids.append(sid)
                 store.put_holder(holder)
@@ -100,7 +127,44 @@ def editor(transact, read_pose):
                 or sample.updated != spec["updated"]
             ):
                 raise ValueError("Sample changed; refresh and reselect it")
-            if op == "metadata":
+            if op == 'remove':
+                if sample.history or sample.alignments:
+                    raise ValueError('This sample has scan or alignment history; use the archive workflow to remove it')
+                store.delete_sample(sid)
+                holder.sample_ids.remove(sid)
+                store.put_holder(holder)
+                if mag.active_sample_id == sid:
+                    store.set_active_sample(None)
+                return
+            if op in ('edit', 'duplicate'):
+                index = store._name_index()
+                if name in index and (op == 'duplicate' or index[name] != sid):
+                    raise ValueError('Sample name already indexed; choose a distinct name')
+                if op == 'duplicate':
+                    copy = Sample(id=new_id, holder_id=hid, name=name, md=dict(sample.md),
+                                  nominal=sample.runnable_position(), incident_angles=list(sample.incident_angles))
+                    store.put_sample(copy)
+                    holder.sample_ids.append(new_id)
+                    store.put_holder(holder)
+                    return
+                if transfer:
+                    transfer_sample(store, sample, holder, spec['destination'], pose)
+                if name != sample.name and index.get(sample.name) == sid:
+                    del index[sample.name]
+                    store._put_name_index(index)
+                sample.name = name
+                sample.md.update(md)
+                if sample.md.get('priority') is None:
+                    sample.md.pop('priority', None)
+                store.put_sample(sample)
+            elif op == 'position':
+                if sample.refined is not None or sample.nominal.frame != 'lab':
+                    raise ValueError('Only unrefined lab-frame nominal positions can be edited')
+                for key, value in zip(('piezo_x', 'piezo_y', 'piezo_z'), spec['xyz']):
+                    setattr(sample.nominal, key, value)
+                    setattr(sample, key, value)
+                store.put_sample(sample)
+            elif op == "metadata":
                 sample.md.update(md)
                 store.put_sample(sample)
             elif op == "assign":
@@ -108,11 +172,7 @@ def editor(transact, read_pose):
                     raise ValueError(
                         "Refined position exists; review alignment before replacing nominal"
                     )
-                sample.nominal = Position(
-                    frame="lab", **{k: v for k, v in pose.items() if k != "piezo_chi"}
-                )
-                if "piezo_chi" in pose:
-                    sample.md["capture_piezo_chi"] = pose["piezo_chi"]
+                capture_position(sample, pose)
                 store.put_sample(sample)
             else:
                 store.set_active_sample(sid)  # Intent only; selecting does not move any motor.
@@ -120,8 +180,8 @@ def editor(transact, read_pose):
         transact(keys, edit)
         return {
             "state": "saved",
-            "holder_id": hid,
-            "sample_id": sid if op not in ("holder", "record_mount") else None,
+            "holder_id": spec.get('destination', hid),
+            "sample_id": new_id if op == 'duplicate' else sid if op not in ("holder", "record_mount") else None,
         }
 
     return edit_bookmark

@@ -22,7 +22,7 @@ For an analysis-only session use `pixi run local-analysis`. Its backend serves
 no beamline control or Tiled publishing operations. It supports browser downloads
 and proposal exports under the launching user's filesystem permissions.
 
-The `local-browser` launcher includes [Workspace → Acquire](browser/README.md#acquire)
+The `local-browser` launcher includes [Control workspace tools](browser/README.md#acquire)
 for building QueueServer items, monitoring the on-axis camera and working with
 shared samples. It does not start the legacy `smi-acquire` Panel service.
 

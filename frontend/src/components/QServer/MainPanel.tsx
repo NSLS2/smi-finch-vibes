@@ -4,7 +4,7 @@ import { Children, isValidElement, useId } from 'react';
 type MainPanelProps = {
     minimizeAllWidgets?: boolean;
     expandPanel: (bool: boolean) => void;
-    tabs?: { active: number; select: (index: number) => void };
+    tabs?: { active: number; select: (index: number) => void; labels?: readonly string[] };
     children: React.ReactNode;
 };
 export default function MainPanel({
@@ -36,7 +36,7 @@ export default function MainPanel({
                                 tabs.select(next);
                                 document.getElementById(`${id}-tab-${next}`)?.focus();
                             }}>
-                            {panel.props.title}
+                            {tabs.labels?.[i] ?? panel.props.title}
                         </button>
                     ))}
                 </div>

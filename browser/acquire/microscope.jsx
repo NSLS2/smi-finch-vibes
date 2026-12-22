@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { request as workstationRequest } from '../ui';
-import { Pager, usePage } from './Bookmarks';
 import { project, scanDraft } from './scanGeometry';
 
 function queueStatus(state) {
@@ -46,6 +45,7 @@ function ScanOverlay({ draft, scope }) {
 }
 
 export function Microscope({
+  bookmarks,
   state,
   scope,
   scopeError,
@@ -61,26 +61,16 @@ export function Microscope({
     [placed, setPlaced] = useState(null),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('');
-  const [holder, setHolder] = useState(''),
-    [holderPage, setHolderPage] = useState(0),
-    [page, setPage] = useState(0),
-    [marked, setMarked] = useState([]);
-  const [version, refresh] = useState(0),
-    [width, setWidth] = useState('100'),
+  const { samples = [], marked, setMarked, mounted } = bookmarks;
+  const [width, setWidth] = useState('100'),
     [height, setHeight] = useState('100'),
     [nx, setNx] = useState('5'),
     [ny, setNy] = useState('5');
   const [detectors, setDetectors] = useState('pil2M'),
     [dims, setDims] = useState(null);
-  const holders = usePage(request, `bookmarks?offset=${holderPage}`, version);
-  const hid = holder || (!holderPage && holders.page?.mounted) || holders.page?.rows[0]?.id;
-  const samples = usePage(
-    request,
-    hid ? `bookmarks?holder=${encodeURIComponent(hid)}&offset=${page}` : null,
-    version,
-  );
-  const records = samples.page?.rows || [];
-  const selected = records.filter((s) => marked.includes(s.id));
+  const byId = new Map(samples.map(s => [s.id, s]));
+  const selected = marked.map(s => byId.get(s.id)).filter((s, i) => s && s.updated === marked[i].updated);
+  const records = samples.filter(s => s.holder_id === mounted || s.holder_id === bookmarks.selected?.holder_id || marked.some(m => m.id === s.id));
   const poseOf = (s) => s.refined || s.nominal;
   const xyOf = (s) => {
     const p = poseOf(s);
@@ -137,7 +127,7 @@ export function Microscope({
         throw Error('Worker scan plan or piezo XY bindings unavailable.');
       if (
         selected.length &&
-        (hid !== samples.page.mounted ||
+        (selected.some(s => s.holder_id !== mounted) ||
           !state.bookmark_goto_max_um ||
           !state.bookmarks_enabled ||
           !allowed.includes('load_sample') ||
@@ -186,7 +176,7 @@ export function Microscope({
             {
               name: 'load_sample',
               item_type: 'plan',
-              args: [hid, selected[i].id, selected[i].updated, state.bookmark_goto_max_um],
+              args: [selected[i].holder_id, selected[i].id, selected[i].updated, state.bookmark_goto_max_um],
             },
             d.item,
           ]
@@ -352,8 +342,8 @@ export function Microscope({
                           <circle
                             cx={p[0]}
                             cy={p[1]}
-                            r={marked.includes(s.id) ? 8 : 5}
-                            strokeDasharray={hid !== samples.page.mounted ? '3 2' : undefined}
+                            r={bookmarks.selected?.id === s.id || marked.some(m => m.id === s.id) ? 8 : 5}
+                            strokeDasharray={s.holder_id !== mounted ? '3 2' : undefined}
                           />
                           <text x={p[0] + 7} y={p[1]}>
                             {s.name}
@@ -376,70 +366,6 @@ export function Microscope({
             <p>{error || 'Waiting for a frame…'}</p>
           )}
         </div>
-        <aside>
-          <h3>Redis sample list</h3>
-          <label>
-            Holder{' '}
-            <select
-              value={hid || ''}
-              onChange={(e) => {
-                setHolder(e.target.value);
-                setPage(0);
-                setMarked([]);
-              }}
-            >
-              {hid && !holders.page?.rows.some((h) => h.id === hid) && (
-                <option value={hid}>{hid}</option>
-              )}
-              {holders.page?.rows.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Pager
-            result={holders}
-            change={(offset) => {
-              setHolderPage(offset);
-              setHolder('');
-              setMarked([]);
-              setPage(0);
-            }}
-          />
-          {hid && (
-            <>
-              <small>
-                {samples.page?.mounted === hid
-                  ? 'Recorded mounted holder'
-                  : 'Reference only · holder not confirmed mounted'}
-              </small>
-              {records.map((s) => (
-                <label key={s.id}>
-                  <input
-                    type="checkbox"
-                    checked={marked.includes(s.id)}
-                    disabled={!xyOf(s)}
-                    onChange={(e) =>
-                      setMarked(
-                        e.target.checked ? [...marked, s.id] : marked.filter((id) => id !== s.id),
-                      )
-                    }
-                  />
-                  {s.name}
-                </label>
-              ))}
-              <Pager
-                result={samples}
-                change={(offset) => {
-                  setPage(offset);
-                  setMarked([]);
-                }}
-              />
-            </>
-          )}
-          <button onClick={() => refresh((v) => v + 1)}>Refresh sample list</button>
-        </aside>
       </div>
       {mode !== 'Move' && (
         <fieldset>
@@ -450,8 +376,9 @@ export function Microscope({
           </legend>
           <p>
             {mode === 'Sample points'
-              ? 'Check samples for a bounded XYZ recall and count at each position.'
-              : 'Click a center on the image, or check samples for a bounded recall before each scan. The drawing shows the path and representative points.'}
+              ? 'Mark samples in Bookmarks for a bounded XYZ recall and count at each position.'
+              : 'Click a center on the image, or mark samples in Bookmarks for a bounded recall before each scan.'}
+            {' '}{marked.length} marked.
           </p>
           {mode !== 'Sample points' && (
             <>

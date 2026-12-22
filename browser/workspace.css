@@ -232,13 +232,13 @@ pre {
 .scan-sidebar.pinned {
   flex-basis: var(--panel-width);
 }
-.scan-sidebar.preview #scan-panel {
+.scan-sidebar.preview .side-panel {
   position: absolute;
   top: 0;
   left: 100%;
   width: var(--panel-width);
 }
-#scan-panel {
+.side-panel {
   background: white;
   border: 1px solid #c0c0c0;
 }
@@ -599,7 +599,7 @@ header .workspace-modes a:hover {
   .scan-sidebar {
     position: relative;
   }
-  .scan-sidebar.preview #scan-panel {
+  .scan-sidebar.preview .side-panel {
     top: 100%;
     left: 0;
     width: 100%;
@@ -610,18 +610,18 @@ header .workspace-modes a:hover {
 }
 header .workspace-modes button { background:transparent; border:0; color:white; padding:.4rem .8rem; }
 header .workspace-modes button:hover { text-decoration: underline; }
-#root:has(.qserver-frame) {
+#root:has(.qserver-frame:not([hidden])) {
   height: 100dvh;
   display: flex;
   flex-direction: column;
 }
-.workspace:has(.qserver-frame) {
+.workspace:has(.qserver-frame:not([hidden])) {
   flex: 1;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
 }
 .workspace:has(.qserver-frame) .page-rail { max-height: 100%; }
-main:has(> .qserver-frame) {
+main:has(> .qserver-frame:not([hidden])) {
   box-sizing: border-box;
   height: 100%;
   display: flex;
@@ -635,6 +635,7 @@ main:has(> .qserver-frame) {
   width: 100%;
   border: 0;
 }
+.qserver-frame[hidden] { display: none; }
 .derived-logbook { overflow-x: auto; }
 .derived-logbook pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .logbook-scroll { max-height: 65vh; overflow: auto; }
@@ -649,16 +650,32 @@ main:has(> .qserver-frame) {
 .acquisition textarea { min-height: 3rem; }
 .acquisition pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
 .acquisition output, .acquisition small { display: block; }
-.acquisition .bookmark-layout { display: flex; flex-wrap: wrap; gap: 1rem; }
+.bookmark-layout { max-height: calc(100dvh - 6rem); overflow: auto; }
+.bookmark-filters { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.bookmark-filters select, .bookmark-layout fieldset, .bookmark-layout label { min-width: 0; max-width: 100%; }
+.bookmark-layout fieldset { flex-direction: column; }
+.bookmark-layout .bookmark-check { display: flex; align-items: center; }
+.bookmark-list { max-height: min(38vh, 24rem); overflow-y: auto; }
+.bookmark-list .scan { min-width: 0; }
+.bookmark-list .bookmark-nonmatch .scan:not([aria-pressed=true]) { background: #f2f5f7; color: #666; border-color: #aaa; }
+.bookmark-nonmatch .scan { border-style: dashed; }
+.bookmark-detail { background: white; border-top: 2px solid #105c78; }
+.scan-builder { background: white; }
+.scan-builder nav button[aria-current=step], .planner-layer { border-left: 4px solid #105c78; }
+.planner-layer { padding: .5rem; background: #f2f5f7; margin-block: .3rem; }
+.planner-fields, .planner-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr)); gap: .6rem; }
+.planner-cards button { text-align: left; padding: .6rem; }
+.acquisition fieldset.coverage { display: block; }
+.angle-map { display: block; width: min(100%, 36rem); background: white; margin: .5rem auto; }
+.angle-map text { font: 11px Arial,sans-serif; }
+.bookmark-layout input { min-width: 0; max-width: 100%; }
 .microscope-strip { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; padding: .4rem; background: #f2f5f7; }
 .queue-badge { border-left: .55rem solid #858889; padding-left: .4rem; }
 .queue-badge.ready { border-color: #318344; }
 .queue-badge.running { border-color: #2574b3; }
 .queue-badge.off { border-color: #b83c2e; }
 .shutter-icon { width: 2rem; height: 1rem; vertical-align: middle; margin-right: .25rem; }
-.microscope-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem); gap: .5rem; align-items: start; }
-.microscope-layout aside { width: auto; max-height: 60vh; overflow: auto; box-sizing: border-box; }
-.microscope-layout aside label { display: flex; gap: .4rem; }
+.microscope-layout { min-width: 0; }
 .scope-frame { display: inline-block; position: relative; max-width: 100%; }
 .scope-frame img { display: block; cursor: crosshair; }
 .scope-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
@@ -668,7 +685,6 @@ main:has(> .qserver-frame) {
 .scope-frame .scan-footprint { stroke: #ff9a38; fill: #ff9a38; }
 .scope-frame .sample-mark { stroke: #b2d33b; }
 .scope-frame .sample-mark text { stroke: #263023; stroke-width: 3px; paint-order: stroke; fill: #b2d33b; font: 16px Arial; }
-@media(max-width: 850px) { .microscope-layout { grid-template-columns: minmax(0,1fr); } .microscope-layout aside { max-height: 12rem; } }
 .workflow-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));

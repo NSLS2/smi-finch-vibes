@@ -7,6 +7,7 @@ import re
 
 
 def validate_request(spec):
+    sample_fields = {"op", "holder_id", "sample_id", "updated"}
     fields = {
         "holder": {"op", "name"},
         "capture": {"op", "name", "holder_id"},
@@ -15,10 +16,14 @@ def validate_request(spec):
         "goto": {"op", "holder_id", "sample_id", "updated"},
         "metadata": {"op", "holder_id", "sample_id", "updated", "md"},
         "active": {"op", "holder_id", "sample_id", "updated"},
+        "edit": sample_fields | {"name", "md", "destination"},
+        "duplicate": sample_fields | {"name"},
+        "remove": sample_fields,
+        "position": sample_fields | {"xyz"},
     }
     if not isinstance(spec, dict) or fields.get(spec.get("op")) != set(spec):
         raise ValueError("Unknown bookmark operation or fields")
-    for k in ("holder_id", "sample_id"):
+    for k in ("holder_id", "sample_id", "destination"):
         if k in spec and (
             not isinstance(spec[k], str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", spec[k])
         ):
@@ -40,12 +45,17 @@ def validate_request(spec):
         type(spec["updated"]) not in (float, int) or not math.isfinite(spec["updated"])
     ):
         raise ValueError("Refresh the sample before editing")
+    if 'xyz' in spec and (not isinstance(spec['xyz'], list) or len(spec['xyz']) != 3 or
+                         not all(type(x) in (float, int) and math.isfinite(x) for x in spec['xyz'])):
+        raise ValueError('Enter three finite lab-frame piezo coordinates in µm')
     if "md" in spec:
         md = spec["md"]
-        if not isinstance(md, dict) or not md or set(md) - {"project_name", "notes", "priority"}:
+        if not isinstance(md, dict) or (not md and spec['op'] != 'edit') or set(md) - {"project_name", "notes", "priority"}:
             raise ValueError("Select an editable metadata field")
         for k, v in md.items():
             if k == "priority":
+                if v is None and spec['op'] == 'edit':
+                    continue
                 if type(v) is not int or abs(v) > 1000000:
                     raise ValueError("Priority must be an integer between -1000000 and 1000000")
             elif not isinstance(v, str) or len(v) > 2000:
