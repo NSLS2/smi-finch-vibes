@@ -74,9 +74,13 @@ second port, separate acquisition interpreter or Tiled sign-in is involved.
   file; Finch can use a copy elsewhere without the legacy application installed.
   The beam outline, XY/Z readbacks, marked positions and paths use display-pixel
   calibration. In **Move**, click for a preview; with reviewed piezo moves
-  enabled, click again within 20 display pixels of that mark to confirm, or use
-  the Move button. A different click replaces the preview; Esc cancels it.
-  The Huber stack is preview-only. The lighting slider controls **camera
+  enabled, click again within one image pixel of that mark to confirm.
+  A different click replaces the preview; Esc cancels it.
+  Select Piezo or Huber for both the side jog pad and the reviewed camera move.
+  Edit the amount between − and + before pressing either button. Linear jogs
+  default to 500 µm or 0.5 mm respectively; rotations use degrees.
+  Huber clicks need the worker plan `move_huber_xy` and Huber calibration.
+  The lighting slider controls **camera
   exposure** on a logarithmic scale and sends one `mv` on release.
 - **Microscope scan tools:** choose **Line X**, **Line Y**, or **Grid**. Click
   the image for an absolute piezo center, use the current XY, or check records
@@ -116,11 +120,12 @@ Hardware writes use named worker plans. To enable the **commissioned** camera
 exposure and piezo jog bindings in the same launcher, for example:
 
 ```sh
-pixi run local-browser --exposure-device oav_acquire_time --piezo-jogs --bookmarks --queue-controls
+pixi run local-browser --exposure-device oav_acquire_time --piezo-jogs --huber-jogs --bookmarks --queue-controls
 ```
 
-`--click-move-max-um` and `--bookmark-goto-max-um` take operator-selected
-per-axis travel limits and are off by default. `pixi run local-browser --help`
+`--click-move-max-um` defaults to 10,000 µm per axis (0 selects preview only).
+The worker still enforces its installed plan and motor limits. Bookmark recall
+requires `--bookmark-goto-max-um`. `pixi run local-browser --help`
 lists the single-axis jog and step options. A submitted immediate command is
 tracked separately from its eventual history result. If the acknowledgement is
 lost, check history; Finch does not retry the write.

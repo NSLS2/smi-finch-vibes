@@ -556,6 +556,7 @@ function SidePanel({ id, label, defaultPinned = false, hidden, summary, children
 }
 
 function Workspace({ lock }) {
+  const [bookmarkSlot, setBookmarkSlot] = useState(null);
   const [page, setPage] = useState(() => BEAMLINE_BUILD && window.location.hash === '#experiment' ? 'Experiment' : 'Explore'),
     [inspect, showInspector] = useState(false);
   const [search, setSearch] = useState({ filters: [], page: 0 }),
@@ -816,19 +817,8 @@ function Workspace({ lock }) {
       )}
       <ErrorText value={failure || session.error || meta.error || data.error} />
       <div className="workspace">
-        <nav className="page-rail" aria-label={control ? 'Control tools' : 'Analysis tools'}>
-          {(control ? controls : pages).map(([name, Icon]) => (
-            <button
-              key={name}
-              aria-current={page === name ? 'page' : undefined}
-              onClick={() => changePage(name)}
-            >
-              <Icon size={18} aria-hidden="true" />
-              {name}
-              {name === 'Published reductions' && publications.result?.length > 0 && ` (${publications.result.length})`}
-            </button>
-          ))}
-        </nav>
+        <div className="workspace-rail">
+        {BEAMLINE_BUILD && <div ref={setBookmarkSlot} />}
         <SidePanel id="scan-panel" label="scans" defaultPinned hidden={control || page === 'Derived logbook'} summary={<>
             <span>{uids.length} selected</span>
             {uid && (
@@ -853,7 +843,21 @@ function Workspace({ lock }) {
               rev={revision}
             />
         </SidePanel>
-        {BEAMLINE_BUILD && control ? <Acquire page={page} navigate={changePage} SidePanel={SidePanel} /> : <main>
+        <nav className="page-rail" aria-label={control ? 'Control tools' : 'Analysis tools'}>
+          {(control ? controls : pages).map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-current={page === name ? 'page' : undefined}
+              onClick={() => changePage(name)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {name}
+              {name === 'Published reductions' && publications.result?.length > 0 && ` (${publications.result.length})`}
+            </button>
+          ))}
+        </nav>
+        </div>
+        {BEAMLINE_BUILD && control ? <Acquire page={page} navigate={changePage} SidePanel={SidePanel} bookmarkSlot={bookmarkSlot} /> : <main>
           <h2>{page}</h2>
           {!control && page !== 'Derived logbook' && uid && (
             <p>

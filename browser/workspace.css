@@ -193,10 +193,16 @@ pre {
     width: 100%;
   }
 }
-.page-rail {
+.workspace-rail {
+  --panel-width: clamp(16rem, 23vw, 21rem);
   position: sticky;
   top: 0;
   flex: 0 0 7rem;
+  min-width: 0;
+  z-index: 6;
+}
+.workspace-rail:has(.scan-sidebar.pinned:not([hidden])) { margin-right: var(--panel-width); }
+.page-rail {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -222,17 +228,10 @@ pre {
   border-left-color: #b2d33b;
 }
 .scan-sidebar {
-  --panel-width: clamp(16rem, 23vw, 21rem);
-  flex: 0 0 6rem;
-  min-width: 0;
-  position: sticky;
-  top: 0;
-  z-index: 6;
+  position: relative;
 }
-.scan-sidebar.pinned {
-  flex-basis: var(--panel-width);
-}
-.scan-sidebar.preview .side-panel {
+.scan-sidebar .side-panel {
+  box-sizing: border-box;
   position: absolute;
   top: 0;
   left: 100%;
@@ -282,6 +281,9 @@ header .workspace-modes a:hover {
   border-bottom-color: #b2d33b;
 }
 @media (max-width: 800px) {
+  .workspace-rail { position: relative; }
+  .workspace-rail:has(.scan-sidebar.pinned:not([hidden])) { margin-right: 0; }
+  .scan-sidebar.pinned .side-panel { position: static; width: 100%; }
   .page-rail {
     position: static;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -675,7 +677,19 @@ main:has(> .qserver-frame:not([hidden])) {
 .queue-badge.running { border-color: #2574b3; }
 .queue-badge.off { border-color: #b83c2e; }
 .shutter-icon { width: 2rem; height: 1rem; vertical-align: middle; margin-right: .25rem; }
-.microscope-layout { min-width: 0; }
+.microscope-layout { display: grid; grid-template-columns: minmax(0, auto) max-content; justify-content: start; gap: .5rem; align-items: start; }
+.camera-tools, .acquisition .camera-tools label, .acquisition .image-tool {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem;
+}
+.acquisition .image-tool { width: fit-content; margin-block: .25rem; }
+.axis-pad { display: grid; gap: .2rem; padding: .25rem; border: 1px solid #c0c0c0; text-align: center; }
+.camera-readbacks [role=status]:not(:empty) { border-left: 1px solid #858889; padding-left: .5rem; }
+.axis-pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: .15rem; text-align: center; background: #f2f5f7; padding: .3rem; }
+.axis-pair strong { grid-column: 1 / -1; }
+.acquisition .jog-amount { display: inline-flex; align-items: center; gap: .15rem; padding: 0 .25rem; background: white; border: 1px solid #858889; }
+.jog-amount input { width: 5ch; padding: 0; border: 0; text-align: right; appearance: textfield; }
+.jog-amount input::-webkit-inner-spin-button { appearance: none; }
+.axis-pair button { padding: .15rem .5rem; }
 .scope-frame { display: inline-block; position: relative; max-width: 100%; }
 .scope-frame img { display: block; cursor: crosshair; }
 .scope-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }

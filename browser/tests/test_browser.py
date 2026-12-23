@@ -179,9 +179,9 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
 
     async def acquire_get(path):
         if path == 'plans/allowed':
-            return {'plans_allowed': dict.fromkeys(('acquire_from_spec','shopen','shclose','count','scan','grid_scan','load_sample','move_piezo_xy','mv'), {})}
+            return {'plans_allowed': dict.fromkeys(('acquire_from_spec','shopen','shclose','count','scan','grid_scan','load_sample','move_piezo_xy','move_huber_xy','mv','mvr'), {})}
         if path == 'devices/allowed':
-            return {'devices_allowed': dict.fromkeys(('pil2M','sample_piezo_x','sample_piezo_y','oav_acquire_time'), {'is_movable': True})}
+            return {'devices_allowed': dict.fromkeys(('pil2M','sample_piezo_x','sample_piezo_y','sample_piezo_z','stage_z','oav_acquire_time'), {'is_movable': True})}
         with httpx.Client(transport=httpx.MockTransport(manager)) as client:
             return client.get(f'https://queue.invalid/api/{path}', headers={'Authorization': 'ApiKey fixture-key'}).json()
 
@@ -194,7 +194,7 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
     from PIL import Image
     from unittest.mock import Mock
     from acquire.bookmark_view import BookmarkView
-    monitor.controls = Commissioning(acquire_get, immediate, exposure='oav_acquire_time')
+    monitor.controls = Commissioning(acquire_get, immediate, exposure='oav_acquire_time', piezo_jogs=True, huber_jogs=True)
     service = Acquisition(monitor, {'click_move_max_um':10, 'bookmarks':True, 'bookmark_goto_max_um':10})
     async def add_batch(body):
         return manager_client.post('https://queue.invalid/api/queue/item/add/batch', headers={'Authorization':'ApiKey fixture-key'}, json=body).json()
@@ -202,8 +202,12 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
     service.camera = Mock()
     service.camera.image.return_value = Image.new('RGB',(128,96))
     service.camera.exposure_readback.return_value = .1
-    service.camera.read_xy.return_value = [100.,50.]
-    service.camera.preview.side_effect = lambda stack,x,y,*size: dict(stack=stack,x=x,y=y,center=[64,48],chi=0.,dx=64-x,dy=48-y,units='um')
+    service.camera.read_xy.side_effect = lambda stack='piezo': [100.,50.] if stack == 'piezo' else [1.,2.]
+    def camera_preview(stack, x, y, *size):
+        scale = 1 if stack == 'piezo' else 0.001
+        return dict(stack=stack,x=x,y=y,center=[64,48],chi=0.,dx=(64-x)*scale,
+                    dy=(48-y)*scale,units='um' if stack == 'piezo' else 'mm')
+    service.camera.preview.side_effect = camera_preview
     monkeypatch.setattr('acquire.service.microscope_status',lambda _: dict(shutter='Open',attenuation=12.5,
         pose=dict(piezo_x=100,piezo_y=50,piezo_chi=0,stage_chi=0),center=[64,48],beam_size=[7,3],
         size=[128,96],matrix=[[1,0],[0,1]],units='um',max_points=1000))
@@ -369,6 +373,11 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
             until(lambda: ('POST', '/api/environment/close') in queue_requests)
             until(lambda: in_queue('return doc.body.innerText.includes("Worker environment closed.");'))
             assert js('return [...document.querySelectorAll(".page-rail button")].map(b => b.textContent)') == ['QueueServer', 'Experiment', 'Camera']
+            def tile_above_tools(panel):
+                return js('''const tile=document.querySelector(`[aria-controls="${arguments[0]}"]`).getBoundingClientRect();
+                    const rail=document.querySelector('.page-rail').getBoundingClientRect();
+                    return tile.width > 0 && tile.left === rail.left && tile.bottom <= rail.top + 1;''', panel)
+            assert tile_above_tools('bookmark-panel')
             js('document.querySelector("[aria-controls=bookmark-panel]").click();')
             until(lambda: contains('2 matching · 2 samples'))
             in_queue('[...doc.querySelectorAll("[role=tab]")].find(b=>b.textContent==="RunEngine").click();')
@@ -437,13 +446,17 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
             click('Camera')
             until(lambda: contains('Queue: Ready') and contains('12.5×') and contains('Film XY'))
             until(lambda: js('return !!document.querySelector(".scope-frame img")?.naturalWidth'))
-            def tap():
+            def tap(offset=2):
                 js('''const img=document.querySelector('.scope-frame img'), r=img.getBoundingClientRect();
-                      img.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,clientX:r.left+r.width/2+2,clientY:r.top+r.height/2}));''')
+                      img.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,clientX:r.left+r.width/2+arguments[0],clientY:r.top+r.height/2}));''', offset)
             tap()
             until(lambda: js('return !!document.querySelector(".move-mark")'))
             assert not immediate_items
-            tap()
+            first_x = js('return document.querySelector(".move-mark circle").getAttribute("cx")')
+            tap(5)
+            until(lambda: js('return document.querySelector(".move-mark circle")?.getAttribute("cx")') not in (None, first_x))
+            assert not immediate_items
+            tap(5)
             until(lambda: immediate_items and immediate_items[-1]['name']=='move_piezo_xy')
             until(lambda: contains('finished completed'))
             until(lambda: js('return document.querySelector(".acquisition input[type=range]").disabled===false;'))
@@ -455,6 +468,26 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
             until(lambda: len(immediate_items)==2)
             assert immediate_items[-1]['args']==['oav_acquire_time',.01]
             until(lambda: contains('mv oav_acquire_time 0.01: finished completed'))
+            queue_before_jogs = queued_items.copy()
+            for button, delta in [('↑ Up', 500), ('↓ Down', -500)]:
+                click(button)
+                until(lambda: immediate_items[-1]['args'] == ['sample_piezo_z', delta])
+                until(lambda: contains(f'mvr sample_piezo_z {delta}: finished completed'))
+            assert queued_items == queue_before_jogs
+            js('const s=document.querySelector(".camera-tools select");s.value="huber";s.dispatchEvent(new Event("change",{bubbles:true}));')
+            assert js('return document.querySelector(".jog-amount input").value') == '0.5'
+            js('''const input=document.querySelector('.jog-amount input');
+                  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'0.25');
+                  input.dispatchEvent(new Event('input',{bubbles:true}));''')
+            click('↑ Up')
+            until(lambda: immediate_items[-1]['args'] == ['stage_z', .25])
+            until(lambda: contains('mvr stage_z 0.25: finished completed'))
+            tap(3)
+            until(lambda: js('return !!document.querySelector(".move-mark")'))
+            tap(3)
+            until(lambda: immediate_items[-1]['name'] == 'move_huber_xy')
+            assert immediate_items[-1]['args'][:2] == [1., 2.]
+            until(lambda: contains('move_huber_xy') and js('return !document.querySelector(".axis-pair button").disabled'))
             def confirm_queue(prefix):
                 selector='[...document.querySelectorAll(".microscope button")].find(b=>b.textContent.startsWith(arguments[0]))'
                 until(lambda:js(f'return {selector}?.disabled===false',prefix))
@@ -557,6 +590,9 @@ def test_native_walkthrough(monkeypatch, tmp_path, firefox, record_property):
             assert js('return !document.querySelector("#scan-panel").hidden')
             js('document.querySelector(".scans-tile").click()')
             assert js('return document.querySelector("#scan-panel").hidden')
+            assert tile_above_tools('scan-panel')
+            assert js('''const rail=document.querySelector('.page-rail').getBoundingClientRect();
+                return Math.abs(document.querySelector('.workspace main').getBoundingClientRect().left - rail.right) < 1;''')
 
             def hover(selector, pause=0):
                 x, y = js(

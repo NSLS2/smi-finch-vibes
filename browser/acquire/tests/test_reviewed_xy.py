@@ -28,7 +28,25 @@ def test_only_server_reviewed_pair_submitted_once():
     asyncio.run(scenario())
 
 
-def test_huber_over_cap_expired_and_changed_geometry_never_submit(monkeypatch):
+def test_huber_uses_native_mm_and_its_own_readbacks():
+    async def scenario():
+        review = ReviewedXY(10000)
+        p = dict(stack='huber', units='mm', x=25, y=40, dx=-10., dy=10., chi=3.)
+        camera, controls = Mock(), AsyncMock()
+        camera.read_xy.return_value = [1., 2.]
+        camera.preview.return_value = p.copy()
+        await review.offer(camera, p, (100, 80))
+        camera.read_xy.assert_called_once_with('huber')
+        await review.commit(camera, controls, p['move_id'])
+        camera.preview.assert_called_once_with('huber', 25, 40, 100, 80)
+        assert controls.submit_named.await_args.args == ('move_huber_xy', [1., 2., -10., 10.])
+        over = dict(stack='huber', units='mm', dx=10.001, dy=0.)
+        await review.offer(camera, over, (100, 80))
+        assert 'move_id' not in over
+    asyncio.run(scenario())
+
+
+def test_wrong_units_over_cap_expired_and_changed_geometry_never_submit(monkeypatch):
     async def scenario():
         review = ReviewedXY(10)
         camera, controls = Mock(), AsyncMock()

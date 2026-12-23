@@ -226,27 +226,30 @@ class LiveCamera:
             raise ValueError(f"Invalid {stack} chi readback")
         return angle
 
-    def read_xy(self):
+    def read_xy(self, stack="piezo"):
         from ophyd import EpicsSignalRO
 
+        motors = self.epics_cfg.piezo_motors if stack == "piezo" else self.epics_cfg.stage_motors
         for a in ("x", "y"):
-            if a not in self.xy_signals:
-                pv = self.epics_cfg.piezo_motors.get(a)
+            if (stack, a) not in self.xy_signals:
+                pv = motors.get(a)
                 if not pv:
-                    raise ValueError(f"No piezo {a} readback configured")
-                self.xy_signals[a] = EpicsSignalRO(pv + ".RBV", name="piezo_" + a)
+                    raise ValueError(f"No {stack} {a} readback configured")
+                self.xy_signals[stack, a] = EpicsSignalRO(pv + ".RBV", name=f"{stack}_{a}")
         xy = [
-            float(self.xy_signals[a].get(use_monitor=False, timeout=1, connection_timeout=1))
+            float(self.xy_signals[stack, a].get(use_monitor=False, timeout=1, connection_timeout=1))
             for a in ("x", "y")
         ]
         if not all(map(math.isfinite, xy)):
-            raise ValueError("Invalid piezo XY readback")
+            raise ValueError(f"Invalid {stack} XY readback")
         return xy
 
     def preview(self, stack, x, y, width, height):
         from .camera import click_delta
         from numpy.linalg import LinAlgError
 
+        if self.pva:
+            self.stream.check_route()
         if self.display_size != (width, height) or (
             self.pva and time.monotonic() - self.stream.frame_stamp() > 5
         ):
@@ -287,23 +290,27 @@ class ReviewedXY:
     """At most one current preview per launcher. Only the opaque ID comes back from the UI."""
 
     def __init__(self, limit):
-        if not math.isfinite(limit) or not 0 < limit <= 100:
-            raise ValueError("--click-move-max-um must be in (0, 100]")
+        if not math.isfinite(limit) or not 0 < limit <= 10000:
+            raise ValueError("--click-move-max-um must be in (0, 10000]")
         self.limit = limit
         self.current = None
 
     async def offer(self, camera, result, size):
         self.current = None
-        if result["stack"] != "piezo":
+        stack = result['stack']
+        if stack not in ('piezo', 'huber'):
             return
-        if result["units"] not in ("um", "µm", "μm"):
-            result["move_note"] = "Preview only: calibration units must be micrometres"
+        huber = stack == 'huber'
+        units = 'mm' if huber else 'µm'
+        if result['units'] not in (('mm',) if huber else ('um', 'µm', 'μm')):
+            result['move_note'] = f'Preview only: {stack} calibration must use {units}'
             return
         dx, dy = result["dx"], result["dy"]
-        if max(abs(dx), abs(dy)) > self.limit:
-            result["move_note"] = f"Preview exceeds the {self.limit:g} µm per-axis limit"
+        limit = self.limit / 1000 if huber else self.limit
+        if max(abs(dx), abs(dy)) > limit:
+            result["move_note"] = f"Preview exceeds the {limit:g} {units} per-axis limit"
             return
-        x0, y0 = await asyncio.to_thread(camera.read_xy)
+        x0, y0 = await asyncio.to_thread(camera.read_xy, stack)
         token = str(uuid4())
         self.current = (token, time.monotonic(), size, dict(result), [x0, y0, dx, dy])
         result.update(move_id=token, origin=[x0, y0], target=[x0 + dx, y0 + dy])
@@ -316,9 +323,10 @@ class ReviewedXY:
         _, stamp, size, p, args = entry
         if time.monotonic() - stamp > 30:
             raise Refused("Preview expired; click again")
-        latest = await asyncio.to_thread(camera.preview, "piezo", p["x"], p["y"], *size)
+        stack = p['stack']
+        latest = await asyncio.to_thread(camera.preview, stack, p["x"], p["y"], *size)
         if not math.isclose(latest["chi"], p["chi"], abs_tol=0.001, rel_tol=0):
             raise Refused("Chi changed since preview; click again")
         return await controls.submit_named(
-            "move_piezo_xy", args, value=f"ΔX {args[2]:+.4f}, ΔY {args[3]:+.4f} µm"
+            f"move_{stack}_xy", args, value=f"ΔX {args[2]:+.4f}, ΔY {args[3]:+.4f} {'mm' if stack == 'huber' else 'µm'}"
         )

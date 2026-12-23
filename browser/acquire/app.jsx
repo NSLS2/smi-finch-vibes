@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Bookmarks from './Bookmarks';
 import { useBookmarks } from './useBookmarks';
 import { Experiment } from './experiment';
@@ -58,6 +59,47 @@ export function usePoll(path, period, image = false) {
   return [value, error];
 }
 
+function AxisPad({ stack, jogs, allowed, send }) {
+  const [entries, setEntries] = useState({});
+  const visible = (jogs || []).filter(({ device }) =>
+    stack === 'huber' ? device.startsWith('stage_') : !device.startsWith('stage_'),
+  );
+  const axisName = (device) => device.replace(/^(sample_piezo_|stage_)/, '');
+  const order = ['z', 'x', 'y', 'th', 'theta', 'chi'];
+  visible.sort((a, b) => order.indexOf(axisName(a.device)) - order.indexOf(axisName(b.device)));
+  return (
+    <aside className="axis-pad" aria-label={`${stack} jog controls`}>
+      <strong>{stack === 'huber' ? 'Huber' : 'Piezo'}</strong>
+      {!visible.length && <small>No jog controls available</small>}
+      {visible.map(({ device, step, units, maximum }) => {
+        const axis = axisName(device);
+        const text = entries[device] ?? String(step);
+        const amount = Number(text);
+        const unit = { um: 'µm', deg: '°' }[units] || units;
+        const valid = Number.isFinite(amount) && amount > 0 && amount <= (maximum ?? step);
+        const blocked = !valid || !allowed('mvr', device);
+        const jogButton = sign => (
+          <button aria-label={`Jog ${device} ${sign > 0 ? '+' : '−'}${text} ${unit}`}
+            disabled={blocked} onClick={() => send('jog', sign * amount, device)}>
+            {axis === 'z' ? (sign > 0 ? '↑ Up' : '↓ Down') : (sign > 0 ? '+' : '−')}
+          </button>
+        );
+        return <div className="axis-pair" key={device}>
+          <strong>{axis === 'z' ? 'Focus Z' : axis.toUpperCase()}</strong>
+          {jogButton(-1)}
+          <label className="jog-amount" title={`Step for ${device}, up to ${maximum ?? step} ${unit}`}>
+            <input type="number" step="any" min="0" max={maximum ?? step} value={text}
+              readOnly={maximum == null} aria-label={`${device} jog amount (${unit})`} aria-invalid={!valid}
+              onChange={e => setEntries({ ...entries, [device]: e.target.value })} />
+            {unit}
+          </label>
+          {jogButton(1)}
+        </div>;
+      })}
+    </aside>
+  );
+}
+
 function Camera({ state, bookmarks }) {
   const [url, error] = usePoll('frame', 300, true);
   const [scope, scopeError] = usePoll('microscope-status', 2000);
@@ -67,8 +109,7 @@ function Camera({ state, bookmarks }) {
   const [previewStack, setPreviewStack] = useState('piezo'),
     [previewText, setPreviewText] = useState('');
   const [previewBusy, setPreviewBusy] = useState(false);
-  const [review, setReview] = useState(null),
-    [xyRead, setXYRead] = useState('');
+  const [review, setReview] = useState(null);
   const [point, setPoint] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const previewVersion = useRef(0),
@@ -93,7 +134,6 @@ function Camera({ state, bookmarks }) {
     if (!live || previewBusy || pending) return;
     cancelPreview();
     const version = previewVersion.current;
-    setXYRead('');
     setPreviewBusy(true);
     try {
       const p = await (
@@ -131,29 +171,16 @@ function Camera({ state, bookmarks }) {
     if (!review || !ready || !url || previewBusy) return;
     cancelPreview();
     setPending(true);
-    setXYRead('');
     try {
       const cmd = await (
         await request('click-move', undefined, 'POST', { move_id: review.move_id })
       ).json();
       setReceipt(cmd);
-      setMessage(
-        `XY from (${review.origin.map((v) => v.toFixed(3))}) to (${review.target.map((v) => v.toFixed(3))}) µm: ${cmd.state}`,
-      );
+      setMessage('');
     } catch (err) {
       setMessage(err.message);
     } finally {
       setPending(false);
-    }
-  }
-  async function readXY() {
-    try {
-      const { xy } = await (await request('piezo-xy')).json();
-      setXYRead(
-        `Direct readback at ${new Date().toLocaleTimeString()}: X ${xy[0].toFixed(3)}, Y ${xy[1].toFixed(3)} µm`,
-      );
-    } catch (err) {
-      setXYRead(err.message);
     }
   }
   const exposureBlocker = !state?.connected
@@ -177,21 +204,12 @@ function Camera({ state, bookmarks }) {
                     : !(+seconds >= 0.0001 && +seconds <= 2)
                       ? 'Enter 0.0001 to 2 seconds'
                       : '';
-  async function send(action, value, device, confirm = true) {
-    if (
-      confirm &&
-      !window.confirm(
-        action === 'jog'
-          ? `Execute mvr(${device}, ${value}) now?`
-          : `Set camera exposure to ${value} s now?`,
-      )
-    )
-      return;
+  async function send(action, value, device) {
     setPending(true);
     try {
       const cmd = await (await request(action, undefined, 'POST', { value, device })).json();
       setReceipt(cmd);
-      setMessage(`Request ${cmd.tag}: ${cmd.state}`);
+      setMessage('');
     } catch (err) {
       setMessage(err.message);
     } finally {
@@ -204,16 +222,15 @@ function Camera({ state, bookmarks }) {
     if (!sliderChanged.current) return;
     sliderChanged.current = false;
     if (exposureEnabled)
-      send('exposure', Number((10 ** Number(e.currentTarget.value)).toFixed(6)), undefined, false);
+      send('exposure', Number((10 ** Number(e.currentTarget.value)).toFixed(6)));
   }
   return (
     <section>
-      <h2>On-axis camera</h2>
-      <p>{state?.mode === 'simulation' ? 'Synthetic image' : 'Direct EPICS readback'}</p>
-      {live && (
-        <p>
+      {state?.mode === 'simulation' && <p>Synthetic image</p>}
+      <div className="camera-tools">
+        {live && (
           <label>
-            Click preview (no motion){' '}
+             Motion stack{' '}
             <select
               value={previewStack}
               disabled={previewBusy}
@@ -223,13 +240,12 @@ function Camera({ state, bookmarks }) {
               }}
             >
               <option value="piezo">Piezo XY</option>
-              <option value="huber">Huber XY</option>
+               <option value="huber">Huber XY</option>
             </select>
           </label>
-        </p>
-      )}
+        )}
       <label>
-        Camera lighting · exposure (seconds, applies on release)
+        Lighting
         <input
           type="range"
           min="-4"
@@ -257,54 +273,25 @@ function Camera({ state, bookmarks }) {
           {state?.exposure_rbv ?? '—'} s
         </small>
       </label>
+      </div>
       <Microscope
         bookmarks={bookmarks}
         {...{ state, scope, scopeError, request, url, error, point, preview }}
         cancelMove={cancelPreview}
+        previewHint={previewText}
+        axisPad={<AxisPad stack={previewStack} jogs={caps?.jogs} allowed={allowed} send={send} />}
+        motionStatus={<span role="status" title={command?.uid || undefined}>
+          {message || (command && `${command.plan} ${command.device || ''} ${command.value}: ${command.state} ${command.outcome || ''} ${command.message || ''}`)}
+          {state?.confirmation && ` · Exposure RBV: ${state.confirmation}`}
+          {previewText && (!point || point.move_note) && ` · ${previewText}`}
+          {review && caps && !caps.plans.includes(`move_${previewStack}_xy`) && ` · Preview only: worker lacks move_${previewStack}_xy`}
+        </span>}
         confirmMove={
-          ready && caps?.plans.includes('move_piezo_xy') && !previewBusy && review ? moveXY : null
+          ready && caps?.plans.includes(`move_${previewStack}_xy`) && !previewBusy && review ? moveXY : null
         }
       />
-      {live && (
-        <output aria-live="polite">
-          {previewBusy
-            ? 'Reading chi…'
-            : previewText ||
-              (previewStack === 'piezo' && state?.click_move_enabled
-                ? 'Move tool: click to preview. Click within 20 display pixels of the marker again to confirm; Esc cancels.'
-                : 'Move tool: click for a displacement preview only.')}
-        </output>
-      )}
-      {state?.click_move_enabled && previewStack === 'piezo' && (
-        <fieldset>
-          <legend>Reviewed piezo XY</legend>
-          {review && (
-            <p>
-              Start ({review.origin.map((v) => v.toFixed(3)).join(', ')}) → target (
-              {review.target.map((v) => v.toFixed(3)).join(', ')}) µm
-            </p>
-          )}
-          <button
-            disabled={
-              !url || !review || previewBusy || !ready || !caps?.plans.includes('move_piezo_xy')
-            }
-            onClick={moveXY}
-          >
-            Move piezo XY{review && ` (ΔX ${review.dx.toFixed(4)}, ΔY ${review.dy.toFixed(4)} µm)`}
-          </button>
-          {!caps?.plans.includes('move_piezo_xy') && (
-            <small>Worker plan move_piezo_xy is not available for this login.</small>
-          )}
-          <button onClick={readXY}>Read X/Y now</button>
-          <output>{xyRead}</output>
-        </fieldset>
-      )}
       <fieldset>
-        <legend>Immediate plans</legend>
-        <p>
-          Exposure readback:{' '}
-          {state?.exposure_rbv == null ? 'unavailable' : `${state.exposure_rbv} s`}
-        </p>
+        <legend>Camera exposure</legend>
         <label>
           Requested exposure (s){' '}
           <input
@@ -316,42 +303,12 @@ function Camera({ state, bookmarks }) {
             onChange={(e) => setSeconds(e.target.value)}
           />
         </label>
-        <button disabled={Boolean(exposureBlocker)} onClick={() => send('exposure', +seconds)}>
+        <button disabled={Boolean(exposureBlocker)} onClick={() => {
+          if (window.confirm(`Set camera exposure to ${+seconds} s now?`)) send('exposure', +seconds);
+        }}>
           Set exposure
         </button>
         {exposureBlocker && <small>{exposureBlocker}</small>}
-        {caps?.jogs?.map(({ device, step, units }) => (
-          <p key={device}>
-            <strong>{device}</strong>
-            {[-1, 1].map((sign) => (
-              <button
-                key={sign}
-                aria-label={`Jog ${device} ${sign > 0 ? '+' : '−'}${step ?? ''} ${units}`}
-                disabled={!step || !allowed('mvr', device)}
-                onClick={() => send('jog', sign * step, device)}
-              >
-                {sign > 0 ? '+' : '−'}
-                {step ?? '—'} {units}
-              </button>
-            ))}
-            {!caps.movable.includes(device)
-              ? 'Not advertised as movable'
-              : !step
-                ? 'Set --angular-step-deg to enable'
-                : ''}
-          </p>
-        ))}
-        <output>{message}</output>
-        {command && (
-          <p role="status">
-            {command.plan} {command.device} {command.value}: {command.state} {command.outcome}{' '}
-            {command.message}
-            <small>
-              Item UID: {command.uid || 'not available'}
-              {state.confirmation && ` · Exposure RBV: ${state.confirmation}`}
-            </small>
-          </p>
-        )}
       </fieldset>
     </section>
   );
@@ -481,7 +438,7 @@ export function QueuePanel({ state }) {
   );
 }
 
-export default function Acquire({ page, navigate, SidePanel }) {
+export default function Acquire({ page, navigate, SidePanel, bookmarkSlot }) {
   const [state, error] = usePoll('state', 1000);
   const catalog = useBookmarks(request, state?.command);
   const [selected, select] = useState(null), [marked, setMarked] = useState([]);
@@ -502,27 +459,27 @@ export default function Acquire({ page, navigate, SidePanel }) {
   const bookmarks = { ...catalog, selected, select, marked, setMarked };
   return (
     <>
-      <SidePanel id="bookmark-panel" label="bookmarks" summary={<span>{selected?.name || 'Samples'}</span>}>
+      {bookmarkSlot && createPortal(<SidePanel id="bookmark-panel" label="bookmarks" summary={<span>{selected?.name || 'Samples'}</span>}>
         <div className="acquisition"><Bookmarks request={request} state={state} bookmarks={bookmarks}
           experiment={s => { setDraftSample({ ...s }); navigate('Experiment'); }}
           camera={() => navigate('Camera')} notify={setReceipt} /></div>
-      </SidePanel>
+      </SidePanel>, bookmarkSlot)}
       <main>
-        <h2>{page}</h2>
+        <h2>{page === 'Camera' ? 'On-axis camera' : page}</h2>
         {receipt && <p role="status">{receipt}</p>}
         {page === 'Camera' && state?.command?.plan === 'load_sample' && <p role="status">
           Sample recall: {state.command.state} {state.command.outcome} {state.command.message}
         </p>}
         {page === 'QueueServer' && <iframe ref={queueFrame} onLoad={publishQueueState} title="Live Finch QueueServer controls" src="/qserver" className="qserver-frame" />}
         <div className="acquisition" hidden={page === 'QueueServer'}>
-          <div className="status" role="status">
+          {(page !== 'Camera' || !state?.connected || Object.keys(state?.errors || {}).length > 0) && <div className="status" role="status">
             {state?.connected
               ? `Manager: ${state.manager} · RE: ${state.re || '—'} · Worker: ${state.environment || '—'} · Pending: ${state.count} · Running: ${state.running || 'none'}`
               : error || 'QueueServer disconnected'}
             {Object.entries(state?.errors || {}).map(([key, msg]) => (
               <span key={key}> · {key}: {msg} (data unavailable)</span>
             ))}
-          </div>
+          </div>}
           <div hidden={page !== 'Experiment'}>
             <Experiment state={state} draftSample={draftSample} openAddItem={() => navigate('QueueServer')} />
           </div>

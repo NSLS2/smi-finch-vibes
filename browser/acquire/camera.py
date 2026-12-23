@@ -1,4 +1,4 @@
-"""Read the microscope YAML and camera frames without a GUI or writable EPICS signals."""
+"""Read microscope frames and maintain the calibrated SMI OAV PVA input."""
 
 import math
 from pathlib import Path
@@ -7,7 +7,7 @@ import time
 from typing import Literal
 
 import numpy as np
-from ophyd import EpicsSignalRO
+from ophyd import EpicsSignal, EpicsSignalRO
 from pydantic import BaseModel, Field
 import yaml
 
@@ -83,11 +83,15 @@ class CameraStream:
         self.latest, self.stamp = None, 0.0
         self.signals = {}
         self.ctx = self.subscription = None
+        self.route_lock = Lock()
+        self.repair_requested = False
         prefix = cfg.camera_prefix
         self.signal("exposure", prefix + cfg.cam_suffix + "AcquireTime_RBV")
         if cfg.image_protocol == "pva":
             from p4p.client.thread import Context
 
+            if prefix == "XF:12IDC-BI{Cam:SAM}":
+                self.signals['route'] = EpicsSignal(prefix + 'Pva1:NDArrayPort', name='oav_pva_input', string=True)
             self.ctx = Context("pva")
             self.subscription = self.ctx.monitor(
                 prefix + cfg.image_pv, self.receive, notify_disconnect=True
@@ -109,6 +113,26 @@ class CameraStream:
     def exposure_readback(self):
         return float(self.get("exposure"))
 
+    def check_route(self, *, repair=False):
+        if 'route' not in self.signals:
+            return
+        with self.route_lock:
+            source = self.get('route')
+            if source == 'TRANS1':
+                self.repair_requested = False
+                return
+            with self.lock:
+                self.latest = None
+            if source == 'PSA' and repair and not self.repair_requested:
+                self.repair_requested = True
+                self.signals['route'].put('TRANS1', wait=True, timeout=2, connection_timeout=1)
+                if self.get('route') == 'TRANS1':
+                    with self.lock:
+                        self.latest = None  # wait for a new image on the corrected route
+                    self.repair_requested = False
+                    return
+            raise ValueError(f'OAV Pva1:NDArrayPort is {source!r}; expected TRANS1. Check camera routing.')
+
     def receive(self, value):
         frame = None
         if isinstance(value, np.ndarray) and value.size:
@@ -125,6 +149,7 @@ class CameraStream:
 
     def grab_rgb(self):
         if self.ctx is not None:
+            self.check_route(repair=True)
             with self.lock:
                 return self.latest
         dims = [int(self.get(f"dim{i}")) for i in range(3)]

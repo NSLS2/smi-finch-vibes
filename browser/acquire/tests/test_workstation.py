@@ -105,7 +105,7 @@ def test_piezo_panel_selects_one_motor_and_checks_its_own_step():
         assert len(caps["jogs"]) == 5
         for jog in caps["jogs"]:
             name = jog["device"]
-            step = 0.025 if name.endswith(("_th", "_chi")) else 100.0
+            step = 0.025 if name.endswith(("_th", "_chi")) else 500.0
             assert jog["step"] == step
             before = {k: m.get() for k, m in sim.motors.items()}
             result = await sim.controls.submit("jog", -step, jog_device=name)
@@ -118,6 +118,9 @@ def test_piezo_panel_selects_one_motor_and_checks_its_own_step():
             with pytest.raises(Refused):
                 await sim.controls.submit("jog", 100.0, jog_device=device)
         defaults = Simulator(piezo_jogs=True)
+        for invalid in (0, 10001, float('nan')):
+            with pytest.raises(Refused):
+                await defaults.controls.submit('jog', invalid, jog_device='sample_piezo_z')
         await defaults.controls.submit("jog", 100, jog_device="sample_piezo_z")
         await defaults.controls.submit("jog", -0.1, jog_device="sample_piezo_th")
         assert defaults.motors["sample_piezo_z"].get() == 100

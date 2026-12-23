@@ -53,6 +53,9 @@ export function Microscope({
   url,
   error,
   point,
+  previewHint,
+  axisPad,
+  motionStatus,
   preview,
   confirmMove,
   cancelMove,
@@ -192,7 +195,7 @@ export function Microscope({
       !r.width ||
       !r.height ||
       busy ||
-      e.detail > 1 ||
+      (e.detail > 1 && mode !== 'Move') ||
       mode === 'Sample points'
     )
       return;
@@ -208,7 +211,7 @@ export function Microscope({
         point?.move_id &&
         point.width === p.width &&
         point.height === p.height &&
-        Math.hypot(point.x - p.x, point.y - p.y) <= 20 &&
+        Math.hypot(point.x - p.x, point.y - p.y) <= 1 &&
         confirmMove
       )
         confirmMove();
@@ -272,17 +275,7 @@ export function Microscope({
             : 'Unknown'}
         </strong>
       </div>
-      <p>
-        Piezo XY ({scope?.units || '—'}):{' '}
-        {['piezo_x', 'piezo_y'].map((k) => scope?.pose[k]?.toFixed(2) ?? '—').join(', ')} · Z:{' '}
-        {scope?.pose.piezo_z?.toFixed(2) ?? '—'} · Huber XY (mm):{' '}
-        {['stage_x', 'stage_y'].map((k) => scope?.pose[k]?.toFixed(3) ?? '—').join(', ')}{' '}
-        {scope?.timestamp && (
-          <> · Read at {new Date(scope.timestamp * 1000).toLocaleTimeString()}</>
-        )}{' '}
-        {scopeError}
-      </p>
-      <label>
+      <label className="image-tool">
         Image tool{' '}
         <select
           value={mode}
@@ -305,7 +298,8 @@ export function Microscope({
               <img
                 className="camera"
                 src={url}
-                alt="Latest on-axis camera frame"
+                 alt="Latest on-axis camera frame"
+                 title={mode === 'Move' ? [previewHint, confirmMove && 'Click the same pixel to move; Esc cancels.'].filter(Boolean).join(' · ') : undefined}
                 tabIndex={0}
                 onClick={imageClick}
                 onLoad={(e) => {
@@ -366,7 +360,16 @@ export function Microscope({
             <p>{error || 'Waiting for a frame…'}</p>
           )}
         </div>
+        {axisPad}
       </div>
+      <small className="camera-readbacks">
+        Piezo XY ({scope?.units || '—'}):{' '}
+        {['piezo_x', 'piezo_y'].map((k) => scope?.pose[k]?.toFixed(2) ?? '—').join(', ')} · Z:{' '}
+        {scope?.pose.piezo_z?.toFixed(2) ?? '—'} · Huber XY (mm):{' '}
+        {['stage_x', 'stage_y'].map((k) => scope?.pose[k]?.toFixed(3) ?? '—').join(', ')}
+        {scope?.timestamp && <> · Read at {new Date(scope.timestamp * 1000).toLocaleTimeString()}</>} {scopeError}
+        {' '}{motionStatus}
+      </small>
       {mode !== 'Move' && (
         <fieldset>
           <legend>

@@ -1,10 +1,39 @@
 from types import SimpleNamespace
 import sys
+from threading import Lock
+from unittest.mock import Mock
 
 import pytest
 
 from acquire import readbacks
-from acquire.camera import AppConfig
+from acquire.camera import AppConfig, CameraStream
+
+
+def test_oav_route_only_corrects_restart_value_and_discards_old_frame():
+    stream = CameraStream.__new__(CameraStream)
+    route = Mock()
+    stream.signals = {'route': route}
+    stream.route_lock, stream.lock = Lock(), Lock()
+    stream.latest, stream.repair_requested = object(), False
+    route.get.side_effect = ['TRANS1', 'OTHER', 'PSA', 'PSA', 'PSA', 'PSA', 'TRANS1']
+    stream.check_route(repair=True)
+    assert stream.latest is not None
+    with pytest.raises(ValueError, match='OTHER'):
+        stream.check_route(repair=True)
+    with pytest.raises(ValueError, match='PSA'):
+        stream.check_route()  # preview never writes
+    route.put.assert_not_called()
+    with pytest.raises(ValueError, match='PSA'):
+        stream.check_route(repair=True)  # put accepted but value not confirmed
+    with pytest.raises(ValueError, match='PSA'):
+        stream.check_route(repair=True)  # no repeated puts
+    stream.check_route(repair=True)
+    route.put.assert_called_once_with('TRANS1', wait=True, timeout=2, connection_timeout=1)
+    assert stream.latest is None and not stream.repair_requested
+    stream.latest = object()
+    route.get.side_effect = ['PSA', 'TRANS1']  # next camera restart
+    stream.check_route(repair=True)
+    assert stream.latest is None and route.put.call_count == 2
 
 
 @pytest.mark.parametrize("bad_foil, expected", [(False, 50.0), (True, None)])

@@ -31,7 +31,7 @@ class Acquisition:
         self.cleanup.callback(self.close_camera)
         self.review = (
             ReviewedXY(options["click_move_max_um"])
-            if options.get("click_move_max_um") is not None
+            if options.get("click_move_max_um")
             else None
         )
         self.state_lock = asyncio.Lock()
@@ -57,6 +57,7 @@ class Acquisition:
                 step=options.get("jog_step"),
                 units=options.get("jog_units"),
                 piezo_jogs=options.get("piezo_jogs"),
+                huber_jogs=options.get("huber_jogs"),
                 angular_step=options.get("angular_step_deg"),
             )
             if options.get("queue_controls"):

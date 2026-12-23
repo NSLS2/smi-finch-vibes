@@ -9,9 +9,9 @@ from uuid import uuid4
 
 # Defaults are in installed motor coordinates. The profile has chi, not piezo phi.
 PIEZO_DEFAULTS = {
-    "sample_piezo_x": (100.0, "um"),
-    "sample_piezo_y": (100.0, "um"),
-    "sample_piezo_z": (100.0, "um"),
+    "sample_piezo_x": (500.0, "um"),
+    "sample_piezo_y": (500.0, "um"),
+    "sample_piezo_z": (500.0, "um"),
     "sample_piezo_th": (0.1, "deg"),
     "sample_piezo_chi": (0.1, "deg"),
 }
@@ -61,6 +61,7 @@ class Commissioning:
         step=None,
         units=None,
         piezo_jogs=False,
+        huber_jogs=False,
         angular_step=None,
     ):
         for name in (exposure, axis):
@@ -90,6 +91,20 @@ class Commissioning:
             raise ValueError("A jog requires a verified axis, positive step and motor units")
         if axis:
             self.jogs[axis] = (step, units)
+        if huber_jogs:
+            if not piezo_jogs:
+                raise ValueError('--huber-jogs requires --piezo-jogs')
+            for axis_name in ('x', 'y', 'z'):
+                self.jogs['stage_' + axis_name] = (0.5, 'mm')
+            for axis_name in ('theta', 'chi'):
+                self.jogs['stage_' + axis_name] = (angular_step or 0.1, 'deg')
+        self.jog_limits = {}
+        if piezo_jogs:
+            for device, (initial, unit) in self.jogs.items():
+                limit = {'um': 10000, 'mm': 10}.get(unit, initial)
+                if initial > limit:
+                    raise ValueError(f'{device}: default jog exceeds {limit} {unit}')
+                self.jog_limits[device] = limit
         self.get, self.execute_item = get, execute_item
         self.exposure, self.axis, self.step, self.units = exposure, axis, step, units
         self.command = None
@@ -106,7 +121,7 @@ class Commissioning:
             plans=sorted(plans["plans_allowed"]),
             devices=sorted(names),
             movable=[k for k in (*self.jogs, self.exposure) if names.get(k)],
-            jogs=[dict(device=k, step=s, units=u) for k, (s, u) in self.jogs.items()],
+            jogs=[dict(device=k, step=s, units=u, maximum=self.jog_limits.get(k)) for k, (s, u) in self.jogs.items()],
             exposure=self.exposure,
             axis=self.axis,
             step=self.step,
@@ -132,7 +147,10 @@ class Commissioning:
             if not isinstance(device, str) or device not in self.jogs:
                 raise Refused("Select a bound jog axis")
             step, _ = self.jogs[device]
-            if step is None or abs(value) != step:
+            if device in self.jog_limits:
+                if not 0 < abs(value) <= self.jog_limits[device]:
+                    raise Refused(f'Jog magnitude must be positive and at most {self.jog_limits[device]:g} {self.jogs[device][1]}')
+            elif abs(value) != step:
                 raise Refused("Only the configured jog step is enabled")
         else:
             raise Refused("Unknown workstation command")
