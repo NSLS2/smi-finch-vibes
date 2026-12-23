@@ -1,93 +1,40 @@
-# Contributing to Finch
+# Developing SMI Finch Vibes
 
-Thank you for your interest in contributing to Finch! This document provides guidelines for developers working on the project.
+Use Node 24 LTS and the checked-in npm lockfile. From this directory:
 
-## Development Setup
-
-1. Clone the repository:
-```bash
-git clone https://github.com/bluesky/finch.git
-cd finch
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run lint
+npm run test:run
+npm run build:app
+npm run build
 ```
 
-2. Install dependencies:
-```bash
-npm install
-```
+`npm run storybook` provides the interactive upstream reference. Build its static
+version with `npm run build-storybook`. Choose simulated examples for work without
+backends; default component stories may use configured service URLs.
 
-3. Start the development server:
-```bash
-npm run dev
-```
+## Ownership
 
-4. View Storybook locally:
-```bash
-npm run storybook
-```
+The [source manifest](../UPSTREAM.md) identifies the imported Finch revision and
+the SMI adaptations. Keep new SMI pages and domain integration in `src/app/` or a
+clearly named SMI feature. Generic reusable improvements can be proposed to
+[upstream Finch](https://github.com/bluesky/finch).
 
-## Publishing Workflow
+Preserve upstream's BSD-3-Clause notices. This package is private; npm and
+upstream Storybook publication are handled in their owning projects.
 
-### Updating the NPM Package
-Future configuration will likely support automatic npm builds through gh actions, but currently manual updates are required.
+## Verification
 
-First commit any changes so your working tree is clean
+Run the affected tests after a change and the full offline suite after a source
+or dependency refresh. `test:run` uses two workers and excludes the live-server
+test file. Fixtures and injected transports should model meaningful contracts,
+including failure, reconnect, path selection and array interpretation.
 
-Then increment the package version as appropriate
+The Python fixture environment is managed at the repository root with Pixi.
+Hardware plans, device writes, and shared-service data access are separate tasks
+from source development. App settings prefixed `VITE_` are public browser values.
 
-``` 
-npm version patch 
-```
-
-Run the build
-
-``` 
-npm run build 
-```
-
-Publish (token required the first time)
-
-```
-npm publish
-```
-
-To verify what you're about to publish, you can check out the /dist folder.
-
-The build can be viewed at [https://www.npmjs.com/package/@blueskyproject/finch](https://www.npmjs.com/package/@blueskyproject/finch).
-
-### Updating Storybook on GH Pages
-Please note that storybook on gh pages is hosted with a /finch path, and local development is served at /. The storybook manager and service worker are configured to look at the current path before deciding where to make files available at.
-
-After making changes to Storybook, commit.
-
-Then run the build and publish process
-
-``` 
-npm run deploy-storybook 
-```
-
-This will run the build process, upload the files to the gh-pages branch, and deploy the static files at [https://blueskyproject.io/finch/](https://blueskyproject.io/finch/).
-
-## Environment Variables
-
-When developing, you can set up environment variables in a `.env` file to configure the various backend services:
-
-| Service  | Environment Variables | Default Value | Description |
-| :---- | :---- | :---- | :---- |
-| [Tiled](https://github.com/bluesky/tiled) | `VITE_API_TILED_URL` | `http://localhost:8000/api/v1` | Base URL for Tiled API endpoints |
-| [Tiled](https://github.com/bluesky/tiled) | `VITE_API_TILED_API_KEY` | None | API key for authenticated Tiled requests |
-| [Queue Server API](https://github.com/bluesky/bluesky-httpserver) | `VITE_QSERVER_REST` | `http://localhost:60610` | REST API endpoint for Queue Server |
-| [Queue Server](https://github.com/bluesky/bluesky-queueserver) | `VITE_QSERVER_WS` | `ws://localhost:8000/queue_server` | WebSocket endpoint for Queue Server |
-| Camera Service | `VITE_CAMERA_WS` | `ws://localhost:8000/pvcamera` | WebSocket endpoint for camera feeds |
-
-## Pull Request Guidelines
-
-- Ensure your code follows the existing style conventions
-- Test your changes thoroughly
-- Update documentation if necessary
-- Keep commits focused and atomic
-
-## Related Projects
-
-- [Bluesky Queue Server](https://github.com/bluesky/bluesky-queueserver)
-- [Tiled](https://github.com/bluesky/tiled)
-- [Ophyd WebSocket](https://github.com/bluesky/ophyd-websocket)
+Follow the repository's applicable Git/commit policy and run its checks before
+committing. Record the relevant upstream source pins when updating vendored code.

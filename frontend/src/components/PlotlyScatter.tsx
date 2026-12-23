@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import Plot, { PlotParams } from 'react-plotly.js';
+import Plot, { type PlotParams } from '@/lib/plot';
 import { Layout, LayoutAxis } from 'plotly.js';
 import { cn } from '@/lib/utils';
 
@@ -82,7 +82,7 @@ const PlotlyScatter = React.memo(function PlotlyScatter({
             <Plot
                 data={data}
                 layout={{
-                    title: title,
+                    title: { text: title },
                     plot_bgcolor: '#E2E8F0',
                     paper_bgcolor: '#E2E8F0',
                     xaxis: {

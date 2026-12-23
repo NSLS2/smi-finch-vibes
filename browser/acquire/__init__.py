@@ -1,0 +1,1 @@
+"""SMI Finch acquisition workstation."""

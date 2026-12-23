@@ -11,23 +11,41 @@ import QSRunEngineWorker from './QSRunEngineWorker';
 
 import { tailwindIcons } from 'src/assets/icons';
 
-import { useStatusQuery, useOpenEnvironmentMutation } from '@/api/qServer/hooks';
+import { useQueueGetStatusQuery, useQueueOpenEnvironmentMutation } from '@/api/qServer';
 
 import { useQueueServer } from './hooks/useQueueServer';
 
 import { CopiedPlan, PopupItem } from './types/types';
-import { ArbitraryKwargs, RunningQueueItem } from '@/api/qServer/types';
+import { ArbitraryKwargs, RunningQueueItem } from '@/api/qServer';
 
 import { cn } from '@/lib/utils';
 
 export type QueueServerProps = {
     className?: string;
+    autoOpenEnvironment?: boolean;
+    tabbed?: boolean;
+    consoleWidget?: React.ReactElement;
+    detailTabs?: {
+        addItemIntro: React.ReactNode;
+        queue: React.ReactElement;
+        runEngine: React.ReactElement;
+        history: React.ReactElement;
+        settingsFooter?: React.ReactNode;
+    };
 };
-export default function QueueServer({ className }: QueueServerProps) {
+const panelNames = ['Add Item', 'Queue', 'RunEngine', 'History', 'Settings'];
+export default function QueueServer({
+    className,
+    autoOpenEnvironment = true,
+    tabbed = false,
+    consoleWidget,
+    detailTabs,
+}: QueueServerProps) {
     const [isQItemPopupVisible, setIsQItemPopupVisible] = useState(false);
     const [popupItem, setPopupItem] = useState<PopupItem | null>(null);
     const [isItemDeleteButtonVisible, setIsItemDeleteButtonVisible] = useState(true);
     const [copiedPlan, setCopiedPlan] = useState<CopiedPlan | null>(null);
+    const [activeTab, setActiveTab] = useState(0);
     const [isSidepanelExpanded, setIsSidepanelExpanded] = useState(false);
     const [minimizeAllWidgets, setMinimizeAllWidgets] = useState(false);
 
@@ -98,14 +116,15 @@ export default function QueueServer({ className }: QueueServerProps) {
         };
         const sanitizedPlan = removeDuplicateMetadata(plan);
         setCopiedPlan(sanitizedPlan);
+        setActiveTab(0);
     };
 
-    const { data: initialStatus } = useStatusQuery();
-    const openEnvironmentMutation = useOpenEnvironmentMutation();
+    const { data: initialStatus } = useQueueGetStatusQuery();
+    const openEnvironmentMutation = useQueueOpenEnvironmentMutation();
     const hasCheckedEnvironment = useRef(false);
 
     useEffect(() => {
-        if (initialStatus && !hasCheckedEnvironment.current) {
+        if (autoOpenEnvironment && initialStatus && !hasCheckedEnvironment.current) {
             hasCheckedEnvironment.current = true;
             if (
                 initialStatus.worker_environment_exists === false ||
@@ -117,7 +136,7 @@ export default function QueueServer({ className }: QueueServerProps) {
                 openEnvironmentMutation.mutate();
             }
         }
-    }, [initialStatus, openEnvironmentMutation]);
+    }, [autoOpenEnvironment, initialStatus, openEnvironmentMutation]);
 
     return (
         <main
@@ -145,6 +164,8 @@ export default function QueueServer({ className }: QueueServerProps) {
                     handleSidepanelExpandClick={handleSidepanelExpandClick}
                     isSidepanelExpanded={isSidepanelExpanded}
                     runEngineState={apiStatus ? apiStatus.re_state : null}
+                    selectPanel={detailTabs ? name => setActiveTab(panelNames.indexOf(name)) : undefined}
+                    selectedPanel={detailTabs ? panelNames[activeTab] : undefined}
                 >
                     <QSList
                         type="short"
@@ -152,6 +173,7 @@ export default function QueueServer({ className }: QueueServerProps) {
                         handleQItemClick={handleCurrentQItemClick}
                     />
                     <QSRunEngineWorker
+                        showToggle={!detailTabs}
                         runningItem={runningItem}
                         isREToggleOn={isREToggleOn}
                         setIsREToggleOn={setIsREToggleOn}
@@ -167,10 +189,12 @@ export default function QueueServer({ className }: QueueServerProps) {
 
             <div className="flex-grow  rounded-md">
                 <MainPanel
+                    tabs={tabbed || detailTabs ? { active: activeTab, select: setActiveTab, labels: detailTabs ? panelNames : undefined } : undefined}
                     minimizeAllWidgets={minimizeAllWidgets}
                     expandPanel={handleSidepanelExpandClick}
                 >
                     <QSAddItem
+                        intro={detailTabs?.addItemIntro}
                         title="Add Item"
                         icon={tailwindIcons.plus}
                         expandedHeight="h-5/6"
@@ -180,14 +204,19 @@ export default function QueueServer({ className }: QueueServerProps) {
                         isGlobalMetadataChecked={isGlobalMetadataChecked}
                         globalMetadata={globalMetadata}
                     />
-                    <QSConsole
-                        title="Console Output"
-                        icon={tailwindIcons.commandLine}
-                        expandedHeight="h-full"
-                        defaultHeight="h-1/2"
-                        processConsoleMessage={processConsoleMessage}
-                    />
+                    {detailTabs?.queue}
+                    {detailTabs?.runEngine ?? consoleWidget ?? (
+                        <QSConsole
+                            title="Console Output"
+                            icon={tailwindIcons.commandLine}
+                            expandedHeight="h-full"
+                            defaultHeight="h-1/2"
+                            processConsoleMessage={processConsoleMessage}
+                        />
+                    )}
+                    {detailTabs?.history}
                     <SettingsContainer
+                        footer={detailTabs?.settingsFooter}
                         title="Settings"
                         icon={tailwindIcons.cog}
                         expandedHeight="h-1/2"

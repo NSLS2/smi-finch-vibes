@@ -121,8 +121,8 @@ function RelatedDisp({ fileArray, label = '', style, ...args }: RelatedDispProps
     const buttonStyles = cn(
         `
     bg-blue-500 text-white hover:brightness-90
-    rounded-sm transition-colors duration-100
-    focus:outline-hidden focus:ring-2 focus:ring-blue-300
+    rounded transition-colors duration-100
+    focus:outline-none focus:ring-2 focus:ring-blue-300
     flex flex-col justify-center
   `,
         styles.variants[variant as keyof typeof styles.variants].related_disp,
@@ -162,7 +162,7 @@ function RelatedDisp({ fileArray, label = '', style, ...args }: RelatedDispProps
                 <span className="relative w-full">
                     {dropdownVisible && (
                         <ul
-                            className="z-50 absolute top-0 bg-white border border-gray-300 rounded-sm mt-1 max-h-40 overflow-auto"
+                            className="z-50 absolute top-0 bg-white border border-gray-300 rounded mt-1 max-h-40 overflow-auto"
                             style={{
                                 width: dropdownWidth ? pxToEm(dropdownWidth) : 'auto',
                                 minWidth: '100%',

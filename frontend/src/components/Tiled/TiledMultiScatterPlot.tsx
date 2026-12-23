@@ -1,9 +1,10 @@
 import { cn } from '@/lib/utils';
 import { useQueries } from '@tanstack/react-query';
-import { PlotlyScatter, TiledAPI } from '@blueskyproject/finch';
+import PlotlyScatter from '../PlotlyScatter';
 import { PlotData } from 'plotly.js';
 
-import { useTiledApiUrls } from '@/utils/apiUtils';
+import { tiledQueryKeys, useTiledClient, useTiledQueryScope } from '@/api/tiled';
+import { mergeRequestOptions } from '@/api/shared/requestOptions';
 import { TiledPlotlyTrace } from './types/tiledPlotTypes';
 
 type TiledMultiScatterPlotProps = {
@@ -41,14 +42,29 @@ export default function TiledMultiScatterPlot({
     traceNames,
     popupMessage,
 }: TiledMultiScatterPlotProps) {
-    const { httpBaseUrl, apiKey } = useTiledApiUrls();
-    const baseUrl = tiledBaseUrl ?? httpBaseUrl;
+    // One query per path — a list whose length changes between renders, so this cannot be built from
+    // `useTiledTablePartitionAsJSONQuery` (hooks cannot be called in a loop). It stays consistent
+    // with the hooks in the three ways that matter: the same key factory, so its entries sit
+    // alongside theirs and are refreshed by the same `['tiled','table']` invalidation; the *resolved*
+    // client, so a client injected through `TiledApiProvider` is honoured rather than silently
+    // bypassed; and TanStack's `signal`, so unmounting cancels the requests in flight.
+    const { client, requestDefaults } = useTiledClient();
+    const scope = useTiledQueryScope({ baseUrl: tiledBaseUrl });
     const results = useQueries({
         queries: paths.map((path) => ({
-            queryKey: ['tiled', 'table', baseUrl, apiKey, path ?? '', partition],
-            queryFn: ({ signal }) => TiledAPI.getTiledTablePartitionAsJSON(path!, {
-                partition, baseUrl, apiKey: apiKey ?? undefined, signal, pathMode: 'absolute',
+            queryKey: tiledQueryKeys.table(scope, {
+                tablePath: path ?? '',
+                type: 'JSON' as const,
+                endpoint: 'partition' as const,
+                options: { partition },
             }),
+            queryFn: ({ signal }: { signal: AbortSignal }) =>
+                client.getTablePartitionAsJSON(path ?? '', {
+                    partition,
+                    // `mergeRequestOptions` rather than a spread: it copies only *defined* keys, so
+                    // an absent `baseUrl` inherits the configured one instead of erasing it.
+                    ...mergeRequestOptions(requestDefaults, { baseUrl: tiledBaseUrl }, signal),
+                }),
             enabled: path !== null,
         })),
     });
@@ -92,30 +108,30 @@ export default function TiledMultiScatterPlot({
             )}
         >
             {popupMessage ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-white/90 z-10">
+                <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-90 z-10">
                     <p className="text-red-500">{popupMessage}</p>
                 </div>
             ) : (
                 <>
                     {isLoading && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white/75 z-10">
+                        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10">
                             <p className="text-slate-500">Loading data...</p>
                         </div>
                     )}
                     {errors.length > 0 && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white/75 z-10">
+                        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10">
                             <p className="text-red-500">Error loading data: {errors[0]}</p>
                         </div>
                     )}
                     {paths.every((p) => p === null) && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white/75 z-10">
+                        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10">
                             <p className="text-slate-500">
                                 No data paths provided - waiting for paths
                             </p>
                         </div>
                     )}
                     {availableColumns && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/90 z-10 gap-2 p-4">
+                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white bg-opacity-90 z-10 gap-2 p-4">
                             <p className="text-amber-600 font-medium text-sm">
                                 Column not found — <span className="font-mono">x="{xName}"</span> /{' '}
                                 <span className="font-mono">y="{yName}"</span>. Check your axis
@@ -126,7 +142,7 @@ export default function TiledMultiScatterPlot({
                                 {availableColumns.map((col) => (
                                     <span
                                         key={col}
-                                        className="bg-slate-100 border border-slate-300 rounded-sm px-2 py-0.5 text-xs font-mono text-slate-700"
+                                        className="bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs font-mono text-slate-700"
                                     >
                                         {col}
                                     </span>

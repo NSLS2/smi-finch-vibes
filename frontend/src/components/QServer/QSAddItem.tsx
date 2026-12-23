@@ -13,12 +13,14 @@ const positionTooltipMessage =
     'The position for the plan to be inserted at. \n Type = String or Integer. \n Default = "back" for the back of the Queue. \n Use "front" to insert at the front of the Queue. \n Integer values may be used, where 0 represents the front of the Queue.';
 
 type QsAddItemProps = WidgetStyleProps & {
+    intro?: React.ReactNode;
     copiedPlan?: CopiedPlan | null;
     isGlobalMetadataChecked?: boolean;
     globalMetadata?: GlobalMetadata;
 };
 
 export default function QSAddItem({
+    intro,
     copiedPlan = null,
     isGlobalMetadataChecked = false,
     globalMetadata = {},
@@ -50,7 +52,7 @@ export default function QSAddItem({
     const arrowLongLeft = tailwindIcons.arrowLongLeft;
 
     return (
-        <form className={`w-full h-full flex transition-all duration-1000 ease-in relative`}>
+        <>{intro}<form className={`w-full h-full flex transition-all duration-1000 ease-in relative`}>
             {/* Popup after submit button clicked */}
             {isSubmissionPopupOpen ? (
                 <SubmissionResultPopup response={submissionResponse} cb={closeSubmissionPopup} />
@@ -202,6 +204,6 @@ export default function QSAddItem({
                     />
                 </div>
             </div>
-        </form>
+        </form></>
     );
 }

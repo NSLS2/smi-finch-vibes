@@ -15,7 +15,7 @@ vi.mock('react-plotly.js', () => ({
         <div
             data-testid="plotly-plot"
             data-trace-count={Array.isArray(data) ? data.length : 0}
-            data-title={(layout?.title as string) ?? ''}
+            data-title={(layout?.title as { text?: string } | undefined)?.text ?? ''}
             data-config={JSON.stringify(config ?? {})}
         />
     ),

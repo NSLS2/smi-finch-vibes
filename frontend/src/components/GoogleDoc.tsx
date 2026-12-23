@@ -35,7 +35,7 @@ export default function GoogleDoc({ url, docs, className, ...props }: GoogleDocP
                 <select
                     value={selectedDocUrl}
                     onChange={handleDocChange}
-                    className="p-2 border border-gray-300 rounded-sm"
+                    className="p-2 border border-gray-300 rounded"
                 >
                     {docs.map((doc, index) => (
                         <option key={index} value={doc.url}>

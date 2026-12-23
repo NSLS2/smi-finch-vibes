@@ -4,8 +4,10 @@ import sleepingIcon from './images/sleepingManIcon.png';
 import './styles/qserver.css';
 import './RunningIcon.css';
 import React, { Fragment, Children } from 'react';
-import { HistoryItem, QueueItem } from '@/api/qServer/types';
+import { HistoryItem, QueueItem } from '@/api/qServer';
 type SidePanelProps = {
+    selectPanel?: (name: 'Queue' | 'RunEngine' | 'History') => void;
+    selectedPanel?: string;
     queueData: QueueItem[];
     queueHistoryData: HistoryItem[];
     handleSidepanelExpandClick: (isExpanded: boolean) => void;
@@ -14,6 +16,8 @@ type SidePanelProps = {
     children: React.ReactNode;
 };
 export default function SidePanel({
+    selectPanel,
+    selectedPanel,
     queueData = [],
     queueHistoryData = [],
     handleSidepanelExpandClick = () => {},
@@ -22,6 +26,12 @@ export default function SidePanel({
     children,
 }: SidePanelProps) {
     const childrenArray = Children.toArray(children);
+    function heading(name: 'Queue' | 'RunEngine' | 'History', label: string = name) {
+        const style = 'text-xl font-semibold text-center text-sky-950';
+        return selectPanel ? <button type="button" className={style} aria-pressed={selectedPanel === name}
+            onClick={event => { event.stopPropagation(); selectPanel(name); }}>{label}</button>
+            : <p className={style}>{label}</p>;
+    }
 
     const BlurryBar = () => {
         return (
@@ -36,7 +46,7 @@ export default function SidePanel({
     return (
         <aside className="w-full h-full flex flex-col">
             {/* Upper Half - Variable Height*/}
-            <div className="flex flex-col h-[calc(100%-4rem)] overflow-y-auto pt-2 w-full">
+            <div className="flex flex-col h-[calc(100%-4rem)] overflow-y-auto pt-2 w-full" onClick={() => selectPanel?.('Queue')}>
                 <span className="flex justify-center items-center relative">
                     <span className="absolute left-2 flex items-center">
                         <div className="aspect-square w-8 mr-1 fill-slate-600">
@@ -44,10 +54,10 @@ export default function SidePanel({
                         </div>
                         <p className="text-slate-600">{queueData.length}</p>
                     </span>
-                    <p className="text-xl font-semibold text-center text-sky-950">Queue</p>
+                    {heading('Queue')}
                     <div
                         className="aspect-square h-8 hover:cursor-pointer hover:text-sky-800 absolute right-2 -top-1"
-                        onClick={() => handleSidepanelExpandClick(isSidepanelExpanded)}
+                        onClick={event => { event.stopPropagation(); handleSidepanelExpandClick(isSidepanelExpanded); }}
                     >
                         {isSidepanelExpanded
                             ? tailwindIcons.arrowsPointingIn
@@ -61,7 +71,7 @@ export default function SidePanel({
             </div>
 
             {/* Middle - Fixed Height */}
-            <div className=" h-44 flex-shrink-0 flex flex-col justify-between items-center">
+            <div className=" h-44 flex-shrink-0 flex flex-col justify-between items-center" onClick={() => selectPanel?.('RunEngine')}>
                 <div className="bg-slate-600/50 h-1 w-3/5"></div>
                 <div className="w-full flex flex-col items-center">
                     <span className="flex justify-center items-center relative w-full">
@@ -86,7 +96,7 @@ export default function SidePanel({
                                 )}
                             </div>
                         </span>
-                        <p className="text-xl font-semibold text-center text-sky-950">Run Engine</p>
+                        {heading('RunEngine', 'Run Engine')}
                     </span>
                     <div className="max-w-72 flex justify-center w-full items-center">
                         {childrenArray[1] ? childrenArray[1] : null}
@@ -96,7 +106,7 @@ export default function SidePanel({
             </div>
 
             {/* Lower Half - Variable Height*/}
-            <div className="flex flex-col h-[calc(100%-4rem)] overflow-y-auto pt-4">
+            <div className="flex flex-col h-[calc(100%-4rem)] overflow-y-auto pt-4" onClick={() => selectPanel?.('History')}>
                 <span className="flex justify-center items-center relative">
                     <span className="absolute left-2 flex items-center">
                         <div className="aspect-square w-8 mr-1 fill-slate-600">
@@ -104,7 +114,7 @@ export default function SidePanel({
                         </div>
                         <p className="text-slate-600">{queueHistoryData.length}</p>
                     </span>
-                    <p className="text-xl font-semibold text-center text-sky-950">History</p>
+                    {heading('History')}
                     <BlurryBar />
                 </span>
                 {childrenArray[2] ? childrenArray[2] : null}
